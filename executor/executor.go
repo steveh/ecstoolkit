@@ -103,6 +103,8 @@ func (e *Executor) PortForwardSession(ctx context.Context, options *PortForwardS
 		Target:       aws.String(targetID),
 		DocumentName: aws.String(documentName),
 		Parameters:   params,
+	}, func(o *ssm.Options) {
+		o.RetryMaxAttempts = 10
 	})
 	if err != nil {
 		return fmt.Errorf("start session: %w", err)
@@ -135,6 +137,8 @@ func (e *Executor) ShellSession(ctx context.Context, options *ShellSessionOption
 		Container:   aws.String(options.ContainerName),
 		Command:     aws.String(options.Command),
 		Interactive: true,
+	}, func(o *ecs.Options) {
+		o.RetryMaxAttempts = 10
 	})
 	if err != nil {
 		return fmt.Errorf("execute command: %w", err)
