@@ -310,14 +310,29 @@ func (c *Cluster) AttachShellSession(ctx context.Context, taskARN arn.ARN, conta
 		return err
 	}
 
-	c.logger.Debug("Attaching shell session", "taskARN", taskARN.String(), "containerName", containerName, "containerRuntimeID", containerRuntimeID, "command", command)
+	c.logger.Debug("Attaching shell session", "taskARN", taskARN.String(), "containerName", containerName, "containerRuntimeID", containerRuntimeID)
+
+	escapedCommandParts := make([]string, len(command))
+
+	for i, part := range command {
+		escapedPart := part
+		if i > 0 {
+			escapedPart = "'" + strings.ReplaceAll(part, "'", `'\''`) + "'"
+		}
+
+		escapedCommandParts[i] = escapedPart
+	}
+
+	commandStr := strings.Join(escapedCommandParts, " ")
+
+	c.logger.Debug("Command to execute", "command", commandStr)
 
 	if err := c.executor.ShellSession(ctx, &executor.ShellSessionOptions{
 		ClusterName:        c.clusterName,
 		TaskARN:            taskARN.String(),
 		ContainerName:      containerName,
 		ContainerRuntimeID: containerRuntimeID,
-		Command:            strings.Join(command, " "),
+		Command:            commandStr,
 	}); err != nil {
 		return fmt.Errorf("starting shell session: %w", err)
 	}
