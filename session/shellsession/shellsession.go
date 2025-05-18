@@ -3,13 +3,11 @@ package shellsession
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"time"
 
@@ -39,11 +37,10 @@ type ShellSession struct {
 	session session.ISessionTypeSupport
 
 	// SizeData is used to store size data at session level to compare with new size.
-	SizeData          message.SizeData
-	originalSttyState bytes.Buffer
-	shutdown          context.CancelFunc
-	logger            log.T
-	terminalSizer     TerminalSizer
+	SizeData      message.SizeData
+	shutdown      context.CancelFunc
+	logger        log.T
+	terminalSizer TerminalSizer
 }
 
 var _ session.ISessionPlugin = (*ShellSession)(nil)
@@ -78,16 +75,26 @@ func (s *ShellSession) Name() string {
 // SetSessionHandlers sets up handlers for terminal input, resizing, and control signals.
 func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	s.shutdown = cancel
 
-	// handle double echo and disable input buffering
-	if err := s.disableEchoAndInputBuffering(); err != nil {
-		return fmt.Errorf("disabling echo and input buffering: %w", err)
+	fd := int(os.Stdin.Fd())
+
+	oldState, err := term.GetState(fd)
+	if err != nil {
+		return fmt.Errorf("getting terminal state: %w", err)
 	}
 
 	defer func() {
-		if enableErr := s.enableEchoAndInputBuffering(); enableErr != nil && err == nil {
-			err = fmt.Errorf("enabling echo and input buffering: %w", enableErr)
+		if oldState != nil {
+			if restoreErr := term.Restore(fd, oldState); restoreErr != nil {
+				if err == nil {
+					err = fmt.Errorf("restoring terminal state: %w", restoreErr)
+				} else {
+					s.logger.Error("Error restoring terminal state", "error", restoreErr)
+				}
+			}
 		}
 	}()
 
@@ -107,6 +114,10 @@ func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 	eg.Go(func() error {
 		return s.handleKeyboardInput(ctx)
 	})
+
+	if _, err := term.MakeRaw(fd); err != nil {
+		return fmt.Errorf("setting terminal to raw mode: %w", err)
+	}
 
 	if err := eg.Wait(); err != nil {
 		return fmt.Errorf("waiting for goroutine group: %w", err)
@@ -222,35 +233,6 @@ func (s *ShellSession) getTerminalSize() (uint32, uint32, error) {
 	return safeWidth, safeHeight, nil
 }
 
-// disableEchoAndInputBuffering disables echo to avoid double echo and disable input buffering.
-func (s *ShellSession) disableEchoAndInputBuffering() error {
-	if err := getState(&s.originalSttyState); err != nil {
-		return fmt.Errorf("getting terminal state: %w", err)
-	}
-
-	if err := setState(bytes.NewBufferString("cbreak")); err != nil {
-		return fmt.Errorf("setting cbreak mode: %w", err)
-	}
-
-	if err := setState(bytes.NewBufferString("-echo")); err != nil {
-		return fmt.Errorf("disabling echo: %w", err)
-	}
-
-	return nil
-}
-
-func (s *ShellSession) enableEchoAndInputBuffering() error {
-	if err := setState(&s.originalSttyState); err != nil {
-		return fmt.Errorf("restoring original terminal state: %w", err)
-	}
-
-	if err := setState(bytes.NewBufferString("echo")); err != nil { // for linux
-		return fmt.Errorf("enabling echo: %w", err)
-	}
-
-	return nil
-}
-
 // handleKeyboardInput handles input entered by customer on terminal.
 func (s *ShellSession) handleKeyboardInput(ctx context.Context) error {
 	stdinBytes := make([]byte, StdinBufferLimit)
@@ -278,30 +260,4 @@ func (s *ShellSession) handleKeyboardInput(ctx context.Context) error {
 			time.Sleep(time.Millisecond)
 		}
 	}
-}
-
-// getState gets current state of terminal.
-func getState(state *bytes.Buffer) error {
-	cmd := exec.Command("stty", "-g")
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = state
-
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("getting terminal state: %w", err)
-	}
-
-	return nil
-}
-
-// setState sets the new settings to terminal.
-func setState(state *bytes.Buffer) error {
-	cmd := exec.Command("stty", state.String()) //nolint:gosec
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("setting terminal state: %w", err)
-	}
-
-	return nil
 }
