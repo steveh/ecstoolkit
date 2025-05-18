@@ -657,7 +657,7 @@ func (c *DataChannel) processAcknowledgedMessage(acknowledgeMessageContent messa
 		// Calculate retransmission timeout based on latest round trip time of the removed message
 		c.calculateRetransmissionTimeout(removedMessage)
 	} else {
-		c.logger.Warn("Received ack for message not found in buffer or already acknowledged", "sequenceNumber", acknowledgeSequenceNumber)
+		c.logger.Debug("Received ack for message not found in buffer or already acknowledged", "sequenceNumber", acknowledgeSequenceNumber)
 	}
 }
 
