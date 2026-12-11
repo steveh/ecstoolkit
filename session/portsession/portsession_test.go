@@ -1,4 +1,3 @@
-// Package portsession starts port session.
 package portsession
 
 import (
@@ -53,7 +52,7 @@ func TestInitializePortSessionForPortForwardingWithOldAgent(t *testing.T) {
 
 	var portParameters PortParameters
 
-	if err := jsonutil.Remarshal(map[string]any{"portNumber": "8080", "type": "LocalPortForwarding"}, &portParameters); err != nil {
+	if err := jsonutil.Remarshal(map[string]any{"portNumber": "8080", "type": LocalPortForwardingType}, &portParameters); err != nil {
 		t.Errorf("Failed to remarshal properties: %v", err)
 
 		return
@@ -77,7 +76,7 @@ func TestInitializePortSessionForPortForwarding(t *testing.T) {
 
 	var portParameters PortParameters
 
-	if err := jsonutil.Remarshal(map[string]any{"portNumber": "8080", "type": "LocalPortForwarding"}, &portParameters); err != nil {
+	if err := jsonutil.Remarshal(map[string]any{"portNumber": "8080", "type": LocalPortForwardingType}, &portParameters); err != nil {
 		t.Errorf("Failed to remarshal properties: %v", err)
 
 		return

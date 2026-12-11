@@ -1,4 +1,3 @@
-// Package portsession starts port session.
 package portsession
 
 import (
@@ -63,6 +62,7 @@ func TestReadStream(t *testing.T) {
 	})
 
 	done := make(chan struct{})
+
 	go func() {
 		if err := portSession.portSessionType.ReadStream(context.TODO()); err != nil {
 			t.Errorf("Failed to read stream: %v", err)

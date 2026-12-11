@@ -1,4 +1,3 @@
-// Package retry implements back off retry strategy for reconnect web socket connection.
 package retry
 
 import (

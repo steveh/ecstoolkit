@@ -1,4 +1,3 @@
-// Package portsession starts port session.
 package portsession
 
 import (
@@ -260,7 +259,7 @@ func (p *MuxPortForwarding) initialize(agentVersion string) error {
 
 	// start a connection to the local network listener and set up client side of mux
 	g.Go(func() error {
-		muxConn, err := net.Dial(listener.Addr().Network(), listener.Addr().String())
+		muxConn, err := net.Dial(listener.Addr().Network(), listener.Addr().String()) //nolint:noctx // InitializeStreams has no context to pass
 		if err != nil {
 			return fmt.Errorf("dialing listener: %w", err)
 		}
@@ -327,8 +326,8 @@ func (p *MuxPortForwarding) transferDataToServer(ctx context.Context) error {
 }
 
 // setupUnixListener sets up a Unix socket listener.
-func (p *MuxPortForwarding) setupUnixListener() (net.Listener, error) {
-	listener, err := net.Listen(p.portParameters.LocalConnectionType, p.portParameters.LocalUnixSocket)
+func (p *MuxPortForwarding) setupUnixListener(ctx context.Context) (net.Listener, error) {
+	listener, err := (&net.ListenConfig{}).Listen(ctx, p.portParameters.LocalConnectionType, p.portParameters.LocalUnixSocket)
 	if err != nil {
 		return nil, fmt.Errorf("listening on unix socket: %w", err)
 	}
@@ -339,13 +338,13 @@ func (p *MuxPortForwarding) setupUnixListener() (net.Listener, error) {
 }
 
 // setupTCPListener sets up a TCP listener.
-func (p *MuxPortForwarding) setupTCPListener() (net.Listener, error) {
+func (p *MuxPortForwarding) setupTCPListener(ctx context.Context) (net.Listener, error) {
 	localPortNumber := p.portParameters.LocalPortNumber
 	if p.portParameters.LocalPortNumber == "" {
 		localPortNumber = "0"
 	}
 
-	listener, err := net.Listen("tcp", net.JoinHostPort("localhost", localPortNumber))
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort("localhost", localPortNumber))
 	if err != nil {
 		return nil, fmt.Errorf("listening on TCP port: %w", err)
 	}
@@ -368,9 +367,9 @@ func (p *MuxPortForwarding) handleClientConnections(ctx context.Context) error {
 
 	var err error
 	if p.portParameters.LocalConnectionType == "unix" {
-		listener, err = p.setupUnixListener()
+		listener, err = p.setupUnixListener(ctx)
 	} else {
-		listener, err = p.setupTCPListener()
+		listener, err = p.setupTCPListener(ctx)
 	}
 
 	if err != nil {

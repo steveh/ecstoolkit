@@ -498,6 +498,7 @@ func TestDataChannelIncomingMessageHandlerForAcknowledgeMessage(t *testing.T) {
 			require.True(t, ok, "Failed to type assert to StreamingMessage")
 
 			var cm message.ClientMessage
+
 			err := cm.DeserializeClientMessage(sm.Content)
 			require.NoError(t, err)
 
@@ -617,13 +618,14 @@ func TestHandshakeRequestHandler(t *testing.T) {
 
 		require.Equal(t, version.Version, handshakeResponse.ClientVersion)
 
-		var expectedActions []message.ProcessedClientAction
+		expectedActions := make([]message.ProcessedClientAction, 0, 2)
 
 		srcActionResult := message.KMSEncryptionResponse{
 			KMSCipherTextKey: mockCipherTextKey(),
 		}
 
 		var dstActionResult any
+
 		err := jsonutil.Remarshal(srcActionResult, &dstActionResult)
 		require.NoError(t, err)
 
@@ -846,6 +848,7 @@ func buildHandshakeRequest(t *testing.T) message.HandshakeRequestPayload {
 	requestedAction.ActionType = message.KMSEncryption
 
 	var err error
+
 	requestedAction.ActionParameters, err = json.Marshal(message.KMSEncryptionRequest{KMSKeyID: kmsKeyID})
 	require.NoError(t, err)
 

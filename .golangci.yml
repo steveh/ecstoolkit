@@ -6,15 +6,26 @@ linters:
     - depguard
     - dupl
     - exhaustruct
+    - exhaustruct_v5
     - funlen
     - gocognit
     - ireturn
     - lll
+    - noinlineerr
+    - paralleltest
+    - revive
     - tagliatelle
     - testpackage
     - varnamelen
+    - wrapcheck
+    - wsl
   exclusions:
     generated: lax
+    rules:
+      # Repeated literals in test tables are test data, not magic values.
+      - path: _test\.go
+        linters:
+          - goconst
 formatters:
   enable:
     - gci

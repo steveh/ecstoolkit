@@ -1,4 +1,3 @@
-// Package version contains version constants and utilities.
 package version
 
 import (

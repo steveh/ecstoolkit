@@ -1,4 +1,3 @@
-// Package shellsession starts shell session.
 package shellsession
 
 import (
@@ -88,6 +87,7 @@ func TestHandleControlSignals(t *testing.T) {
 	mockDataChannel.On("SendInputDataMessage", mock.Anything, mock.Anything, mock.Anything).Return(sendDataMessage())
 
 	signalCh := make(chan os.Signal, 1)
+
 	go func() {
 		p, err := os.FindProcess(os.Getpid())
 		if err != nil {

@@ -155,10 +155,9 @@ func (c *DataChannel) Open(ctx context.Context, refreshTokenHandler RefreshToken
 	}
 
 	go func() {
-		if err := c.listen(ctx, refreshTokenHandler); err != nil {
-			if !errors.Is(err, io.EOF) {
-				c.logger.Error("Error listening to channel", "error", err)
-			}
+		// listen only returns once it fails, so err is never nil.
+		if err := c.listen(ctx, refreshTokenHandler); !errors.Is(err, io.EOF) {
+			c.logger.Error("Error listening to channel", "error", err)
 		}
 	}()
 
@@ -223,7 +222,7 @@ func (c *DataChannel) SendInputDataMessage(payloadType message.PayloadType, inpu
 	clientMessage := message.ClientMessage{
 		MessageType:    message.InputStreamMessage,
 		SchemaVersion:  1,
-		CreatedDate:    uint64(time.Now().UnixMilli()), //nolint:gosec
+		CreatedDate:    uint64(time.Now().UnixMilli()),
 		Flags:          flag,
 		MessageID:      messageUUID,
 		PayloadType:    uint32(payloadType),
@@ -575,6 +574,7 @@ func (c *DataChannel) firstMessageHandler(outputMessage message.ClientMessage) (
 
 			c.sessionType = config.ShellPluginName
 			c.isSessionTypeSet <- true
+
 			c.displayMessages <- outputMessage
 		}
 	}
@@ -694,13 +694,9 @@ func (c *DataChannel) calculateRetransmissionTimeout(streamingMessage RoundTripT
 	c.roundTripTime = ((1 - config.RTTConstant) * c.roundTripTime) +
 		(config.RTTConstant * newRoundTripTime)
 
-	c.retransmissionTimeout = time.Duration(c.roundTripTime +
-		math.Max(float64(config.ClockGranularity), float64(4*c.roundTripTimeVariation))) //nolint:mnd
-
-	// Ensure retransmissionTimeout do not exceed maximum timeout defined
-	if c.retransmissionTimeout > config.MaxTransmissionTimeout {
-		c.retransmissionTimeout = config.MaxTransmissionTimeout
-	}
+	c.retransmissionTimeout = min(time.Duration(c.roundTripTime+
+		math.Max(float64(config.ClockGranularity), float64(4*c.roundTripTimeVariation))), //nolint:mnd
+		config.MaxTransmissionTimeout)
 }
 
 // outputMessageHandler gets output on the data channel.
@@ -744,6 +740,7 @@ func (c *DataChannel) handleHandshakeRequest(ctx context.Context, clientMessage 
 	var errorList []error
 
 	var handshakeResponse message.HandshakeResponsePayload
+
 	handshakeResponse.ClientVersion = version.Version
 	handshakeResponse.ProcessedClientActions = []message.ProcessedClientAction{}
 

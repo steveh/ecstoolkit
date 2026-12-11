@@ -1,4 +1,3 @@
-// Package message defines data channel messages structure.
 package message
 
 import (
@@ -41,7 +40,7 @@ func SerializeClientMessageWithAcknowledgeContent(acknowledgeContent Acknowledge
 	m := ClientMessage{
 		MessageType:    AcknowledgeMessage,
 		SchemaVersion:  1,
-		CreatedDate:    uint64(time.Now().UnixMilli()), //nolint:gosec
+		CreatedDate:    uint64(time.Now().UnixMilli()),
 		SequenceNumber: 0,
 		Flags:          3, //nolint:mnd
 		MessageID:      messageID,

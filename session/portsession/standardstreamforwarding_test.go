@@ -1,4 +1,3 @@
-// Package portsession starts port session.
 package portsession
 
 import (

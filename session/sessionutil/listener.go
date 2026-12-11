@@ -1,4 +1,3 @@
-// Package sessionutil provides utility for sessions.
 package sessionutil
 
 import (
@@ -8,7 +7,7 @@ import (
 
 // NewListener starts a new socket listener on the address.
 func NewListener(address string) (net.Listener, error) {
-	listener, err := net.Listen("unix", address)
+	listener, err := net.Listen("unix", address) //nolint:noctx // exported signature has no context
 	if err != nil {
 		return nil, fmt.Errorf("creating unix socket listener: %w", err)
 	}

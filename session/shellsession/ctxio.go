@@ -29,6 +29,7 @@ func (r *ctxReader) Read(buf []byte) (int, error) {
 	go func() {
 		n, err := r.r.Read(buf2)
 		c <- ioret{n, err}
+
 		close(c)
 	}()
 

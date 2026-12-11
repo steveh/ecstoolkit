@@ -1,4 +1,3 @@
-// Package message defines data channel messages structure.
 package message
 
 import (

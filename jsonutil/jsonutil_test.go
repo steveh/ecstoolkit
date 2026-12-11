@@ -1,4 +1,3 @@
-// Package jsonutil contains various utilities for dealing with json data.
 package jsonutil
 
 import (
@@ -252,6 +251,7 @@ func TestUnmarshalInvalidInput(t *testing.T) {
 	content := "Hello"
 
 	var dest any
+
 	err := Unmarshal(content, &dest)
 	require.Error(t, err, "This is not json format. Error expected")
 }

@@ -1,4 +1,3 @@
-// Package session starts the session.
 package session
 
 import (

@@ -1,4 +1,3 @@
-// Package websocketutil contains methods for interacting with websocket connections.
 package websocketutil_test
 
 import (

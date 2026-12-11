@@ -14,8 +14,8 @@ import (
 	"github.com/steveh/ecstoolkit/log"
 )
 
-//nolint:govet,testableexamples,goconst
-func ExampleWithoutClusterWrapper() {
+//nolint:testableexamples // needs AWS credentials, so it has no Output to check
+func Example_withoutClusterWrapper() {
 	ctx := context.Background()
 	logger := slog.Default()
 
@@ -41,8 +41,8 @@ func ExampleWithoutClusterWrapper() {
 	})
 }
 
-//nolint:govet,testableexamples
-func ExampleAttachShellSession() {
+//nolint:testableexamples // needs AWS credentials, so it has no Output to check
+func Example_attachShellSession() {
 	ctx := context.Background()
 	logger := slog.Default()
 	cfg, _ := config.LoadDefaultConfig(ctx)
@@ -55,8 +55,8 @@ func ExampleAttachShellSession() {
 	_ = clus.AttachShellSession(ctx, taskARN, containerName, shellCmd)
 }
 
-//nolint:govet,testableexamples
-func ExampleAttachPortForwardingSession() {
+//nolint:testableexamples // needs AWS credentials, so it has no Output to check
+func Example_attachPortForwardingSession() {
 	ctx := context.Background()
 	logger := slog.Default()
 	cfg, _ := config.LoadDefaultConfig(ctx)
