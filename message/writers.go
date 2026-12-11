@@ -75,7 +75,8 @@ func PutString(byteArray []byte, offsetStart int, offsetEnd int, inputString str
 // PutBytes puts bytes into the array at the correct offset.
 func PutBytes(byteArray []byte, offsetStart int, offsetEnd int, inputBytes []byte) error {
 	byteArrayLength := len(byteArray)
-	if offsetStart > byteArrayLength-1 || offsetEnd > byteArrayLength-1 || offsetStart > offsetEnd || offsetStart < 0 {
+	// offsetStart past the end is caught by offsetEnd > byteArrayLength-1 or offsetStart > offsetEnd.
+	if offsetEnd > byteArrayLength-1 || offsetStart > offsetEnd || offsetStart < 0 {
 		return fmt.Errorf("%w: offsetStart %d, offsetEnd %d, byteArrayLength %d", ErrOffsetOutside, offsetStart, offsetEnd, byteArrayLength)
 	}
 
