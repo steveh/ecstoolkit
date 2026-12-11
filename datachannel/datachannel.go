@@ -584,32 +584,42 @@ func (c *DataChannel) firstMessageHandler(outputMessage message.ClientMessage) (
 
 // resendStreamDataMessageScheduler spawns a separate go thread which keeps checking outgoingMessageBuffer at fixed interval
 // and resends first message if time elapsed since lastSentTime of the message is more than acknowledge wait time.
+//
+//nomutant:all wiring only; the resend logic is in resendOldestMessage.
 func (c *DataChannel) resendStreamDataMessageScheduler() error {
 	for {
 		time.Sleep(config.ResendSleepInterval)
 
-		streamMessage, exists := c.outgoingMessageBuffer.Front()
-		if !exists {
-			continue
-		}
-
-		if time.Since(streamMessage.LastSentTime) > c.retransmissionTimeout {
-			c.logger.Debug("Resend stream data message", "sequenceNumber", streamMessage.SequenceNumber, "attempt", streamMessage.ResendAttempt)
-
-			if streamMessage.ResendAttempt >= config.ResendMaxAttempt {
-				c.logger.Warn("Message resent too many times", "sequenceNumber", streamMessage.SequenceNumber, "maxAttempts", config.ResendMaxAttempt)
-
-				return ErrTimedOut
-			}
-
-			streamMessage.ResendAttempt++
-			if err := c.SendMessage(streamMessage.Content, websocket.BinaryMessage); err != nil {
-				c.logger.Warn("Unable to send stream data message", "error", err)
-			}
-
-			streamMessage.LastSentTime = time.Now()
+		if err := c.resendOldestMessage(time.Now()); err != nil {
+			return err
 		}
 	}
+}
+
+// resendOldestMessage resends the oldest unacknowledged message if its retransmission timeout has passed at now.
+// It returns ErrTimedOut once the message has been resent config.ResendMaxAttempt times.
+func (c *DataChannel) resendOldestMessage(now time.Time) error {
+	streamMessage, exists := c.outgoingMessageBuffer.Front()
+	if !exists || now.Sub(streamMessage.LastSentTime) <= c.retransmissionTimeout {
+		return nil
+	}
+
+	c.logger.Debug("Resend stream data message", "sequenceNumber", streamMessage.SequenceNumber, "attempt", streamMessage.ResendAttempt)
+
+	if streamMessage.ResendAttempt >= config.ResendMaxAttempt {
+		c.logger.Warn("Message resent too many times", "sequenceNumber", streamMessage.SequenceNumber, "maxAttempts", config.ResendMaxAttempt)
+
+		return ErrTimedOut
+	}
+
+	streamMessage.ResendAttempt++
+	if err := c.SendMessage(streamMessage.Content, websocket.BinaryMessage); err != nil { //nomutant:conditionals-negation only chooses whether to log
+		c.logger.Warn("Unable to send stream data message", "error", err)
+	}
+
+	streamMessage.LastSentTime = now
+
+	return nil
 }
 
 // deregisterOutputStreamHandler deregisters a handler previously registered using RegisterOutputStreamHandler.
