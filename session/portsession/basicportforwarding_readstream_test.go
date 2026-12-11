@@ -25,6 +25,10 @@ type recordingSession struct {
 	flags   []message.PayloadTypeFlag
 	flagErr error
 	sendErr error
+
+	agentVersion string
+	terminateErr error
+	terminated   int
 }
 
 func (s *recordingSession) SendFlag(flag message.PayloadTypeFlag) error {
@@ -45,10 +49,19 @@ func (s *recordingSession) SendInputDataMessage(_ message.PayloadType, data []by
 	return s.sendErr
 }
 
-func (s *recordingSession) GetAgentVersion() string                  { return "" }
-func (s *recordingSession) TerminateSession(_ context.Context) error { return nil }
-func (s *recordingSession) GetTargetID() string                      { return "" }
-func (s *recordingSession) GetSessionID() string                     { return "" }
+func (s *recordingSession) GetAgentVersion() string { return s.agentVersion }
+
+func (s *recordingSession) TerminateSession(_ context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.terminated++
+
+	return s.terminateErr
+}
+
+func (s *recordingSession) GetTargetID() string  { return "" }
+func (s *recordingSession) GetSessionID() string { return "" }
 
 // connWithData returns a connection that yields data and then EOF.
 func connWithData(t *testing.T, data string) net.Conn {
