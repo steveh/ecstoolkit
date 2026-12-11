@@ -150,6 +150,8 @@ func (p *BasicPortForwarding) WriteStream(outputMessage message.ClientMessage) e
 }
 
 // HandleControlSignals handles terminate signals.
+//
+//nomutant:all wiring only; the response to a signal is in terminate.
 func (p *BasicPortForwarding) HandleControlSignals(ctx context.Context) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, sessionutil.ControlSignals...)
@@ -161,28 +163,39 @@ func (p *BasicPortForwarding) HandleControlSignals(ctx context.Context) error {
 		case <-signals:
 			p.logger.Debug("Terminate signal received, exiting.")
 
-			terminateSessionSupported, err := version.DoesAgentSupportTerminateSessionFlag(p.session.GetAgentVersion())
-			if err != nil {
-				p.logger.Error("Checking if agent supports terminate session flag", "error", err)
-			}
-
-			if terminateSessionSupported {
-				if err := p.session.SendFlag(message.TerminateSession); err != nil {
-					return fmt.Errorf("sending terminate session flag: %w", err)
-				}
-
-				p.logger.Debug("Exiting session", "sessionID", p.sessionID)
-
-				if err := p.Stop(); err != nil {
-					return fmt.Errorf("stopping session: %w", err)
-				}
-			} else {
-				if err := p.session.TerminateSession(ctx); err != nil {
-					return fmt.Errorf("terminating session: %w", err)
-				}
+			if err := p.terminate(ctx); err != nil {
+				return err
 			}
 		}
 	}
+}
+
+// terminate ends the session: with the terminate flag if the agent supports it, otherwise with TerminateSession.
+func (p *BasicPortForwarding) terminate(ctx context.Context) error {
+	terminateSessionSupported, err := version.DoesAgentSupportTerminateSessionFlag(p.session.GetAgentVersion())
+	if err != nil { //nomutant:conditionals-negation only chooses whether to log
+		p.logger.Error("Checking if agent supports terminate session flag", "error", err)
+	}
+
+	if !terminateSessionSupported {
+		if err := p.session.TerminateSession(ctx); err != nil {
+			return fmt.Errorf("terminating session: %w", err)
+		}
+
+		return nil
+	}
+
+	if err := p.session.SendFlag(message.TerminateSession); err != nil {
+		return fmt.Errorf("sending terminate session flag: %w", err)
+	}
+
+	p.logger.Debug("Exiting session", "sessionID", p.sessionID)
+
+	if err := p.Stop(); err != nil {
+		return fmt.Errorf("stopping session: %w", err)
+	}
+
+	return nil
 }
 
 // startLocalConn establishes a new local connection to forward remote server packets to.
