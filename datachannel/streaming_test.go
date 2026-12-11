@@ -345,13 +345,11 @@ func TestResendStreamDataMessageScheduler(t *testing.T) {
 	// Use atomic counter instead of mutex
 	var sendMessageCallCount atomic.Int64
 
-	wg.Add(1)
 	// Spawning a separate go routine to close websocket connection.
 	// This is required as ResendStreamDataMessageScheduler has a for loop which will continuously resend data until channel is closed.
-	go func() {
+	wg.Go(func() {
 		time.Sleep(1 * time.Second)
-		wg.Done()
-	}()
+	})
 
 	// Setup mock expectation for SendMessage
 	mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(func([]byte, int) error {

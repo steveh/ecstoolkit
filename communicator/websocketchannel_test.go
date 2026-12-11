@@ -156,18 +156,14 @@ func TestReadWriteTextToWebSocketChannel(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-
+	wg.Go(func() {
 		rawMessage, err := websocketchannel.ReadMessage()
-		assert.NoError(t, err)
+		assert.NoError(t, err) //nolint:testifylint // runs in a goroutine, where require cannot call FailNow
 
 		t.Log(rawMessage)
 
 		assert.Equal(t, "echo channelreadwrite", string(rawMessage))
-	}()
+	})
 
 	if err := websocketchannel.SendMessage([]byte("channelreadwrite"), websocket.TextMessage); err != nil {
 		t.Errorf("Failed to send message: %v", err)
@@ -202,18 +198,14 @@ func TestReadWriteBinaryToWebSocketChannel(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-
+	wg.Go(func() {
 		rawMessage, err := websocketchannel.ReadMessage()
-		assert.NoError(t, err)
+		assert.NoError(t, err) //nolint:testifylint // runs in a goroutine, where require cannot call FailNow
 
 		t.Log(rawMessage)
 
 		assert.Equal(t, "echo channelreadwrite", string(rawMessage))
-	}()
+	})
 
 	if err := websocketchannel.SendMessage([]byte("channelreadwrite"), websocket.BinaryMessage); err != nil {
 		t.Errorf("Failed to send message: %v", err)
@@ -313,15 +305,11 @@ func TestWebSocketChannel_ReadMessage(t *testing.T) {
 	// Send a message and read it back
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-
-	go func() {
-		defer wg.Done()
-
+	wg.Go(func() {
 		msg, err := websocketchannel.ReadMessage()
-		assert.NoError(t, err)
+		assert.NoError(t, err) //nolint:testifylint // runs in a goroutine, where require cannot call FailNow
 		assert.Equal(t, "echo readmessage", string(msg))
-	}()
+	})
 
 	err = websocketchannel.SendMessage([]byte("readmessage"), websocket.TextMessage)
 	require.NoError(t, err)

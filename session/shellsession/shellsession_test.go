@@ -176,14 +176,12 @@ func TestTerminalResizeWhenSessionSizeDataIsNotEqualToActualSize(t *testing.T) {
 
 	var wg sync.WaitGroup
 
-	wg.Add(1)
 	// Spawning a separate go routine to close websocket connection.
 	// This is required as handleTerminalResize has a for loop which will continuously check for
 	// size data every 500ms.
-	go func() {
+	wg.Go(func() {
 		time.Sleep(1 * time.Second)
-		wg.Done()
-	}()
+	})
 
 	// Use atomic counter to avoid race condition
 	var sendMessageCallCount atomic.Int32

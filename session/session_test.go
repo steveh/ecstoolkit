@@ -18,6 +18,8 @@ func getMockDataChannel() *dataChannelMock.IDataChannel {
 	mockDataChannel.On("RegisterIncomingMessageHandler", mock.Anything, mock.Anything)
 	mockDataChannel.On("RegisterStopHandler", mock.Anything)
 	mockDataChannel.On("ResendStreamDataMessageScheduler", mock.Anything).Return(nil)
+	// A nil channel blocks the display goroutine that OpenDataChannel starts.
+	mockDataChannel.On("GetDisplayMessages").Return(nil).Maybe()
 
 	return &mockDataChannel
 }
