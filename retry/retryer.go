@@ -26,7 +26,14 @@ func (r *RepeatableExponentialRetryer) NextSleepTime(attempt int) time.Duration 
 }
 
 // Call calls the operation and does exponential retry if error happens.
+//
+//nomutant:all wiring only; the retry logic is in call.
 func (r *RepeatableExponentialRetryer) Call() error {
+	return r.call(time.Sleep)
+}
+
+// call holds Call's retry logic, with sleep injected so tests can observe the backoff.
+func (r *RepeatableExponentialRetryer) call(sleep func(time.Duration)) error {
 	attempt := 0
 	failedAttemptsSoFar := 0
 
@@ -36,13 +43,13 @@ func (r *RepeatableExponentialRetryer) Call() error {
 			return err
 		}
 
-		sleep := r.NextSleepTime(attempt)
-		if int(sleep/time.Millisecond) > r.MaxDelayInMilli {
+		delay := r.NextSleepTime(attempt)
+		if int(delay/time.Millisecond) > r.MaxDelayInMilli {
 			attempt = 0
-			sleep = r.NextSleepTime(attempt)
+			delay = r.NextSleepTime(attempt)
 		}
 
-		time.Sleep(sleep)
+		sleep(delay)
 
 		attempt++
 		failedAttemptsSoFar++
