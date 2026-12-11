@@ -963,6 +963,33 @@ func TestGetUUIDReadsWireOrder(t *testing.T) {
 	}
 }
 
+func TestGetStringBounds(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		offset       int
+		stringLength int
+		want         string
+		wantErr      error
+	}{
+		{name: "reads the last byte", offset: 3, stringLength: 1, want: "d"},
+		{name: "reads up to the end of the buffer", offset: 1, stringLength: 3, want: "bcd"},
+		{name: "rejects a read one byte past the end", offset: 1, stringLength: 4, wantErr: message.ErrOffsetOutside},
+		{name: "rejects an empty read at the end of the buffer", offset: 4, stringLength: 0, wantErr: message.ErrOffsetOutside},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := message.GetString([]byte("abcd"), tc.offset, tc.stringLength)
+
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestGetBytesBounds(t *testing.T) {
 	t.Parallel()
 
