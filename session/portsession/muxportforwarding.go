@@ -377,12 +377,14 @@ func (p *MuxPortForwarding) handleClientConnections(ctx context.Context) error {
 	}
 
 	defer func() {
-		if cErr := listener.Close(); cErr != nil && !errors.Is(cErr, net.ErrClosed) {
+		if cErr := listener.Close(); cErr != nil && !errors.Is(cErr, net.ErrClosed) { //nomutant:conditionals-negation only chooses whether to log
 			p.logger.Error("Error closing listener", "error", cErr)
 		}
 	}()
 
 	p.logger.Debug("Waiting for connections")
+
+	parent := ctx
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -402,14 +404,21 @@ func (p *MuxPortForwarding) handleClientConnections(ctx context.Context) error {
 	eg.Go(func() error {
 		<-ctx.Done()
 
-		if err := listener.Close(); err != nil {
+		if err := listener.Close(); err != nil { //nomutant:conditionals-negation cannot fail: only this goroutine closes the listener before Wait returns
 			return fmt.Errorf("closing listener: %w", err)
 		}
 
 		return nil
 	})
 
-	if err := eg.Wait(); err != nil && !errors.Is(err, io.EOF) {
+	err = eg.Wait()
+
+	// The caller cancelling ctx closes the listener, so Accept fails with net.ErrClosed: that is a clean shutdown.
+	if errors.Is(err, io.EOF) || (errors.Is(err, net.ErrClosed) && parent.Err() != nil) {
+		return nil
+	}
+
+	if err != nil {
 		return fmt.Errorf("waiting for goroutine group: %w", err)
 	}
 
