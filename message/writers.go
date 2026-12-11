@@ -95,8 +95,9 @@ func PutUUID(byteArray []byte, offset int, input uuid.UUID) error {
 		return ErrNil
 	}
 
+	// Checked here, not left to PutLong, so a UUID that only half fits is not partly written.
 	byteArrayLength := len(byteArray)
-	if offset > byteArrayLength-1 || offset+uuidLength-1 > byteArrayLength-1 || offset < 0 {
+	if offset+uuidLength-1 > byteArrayLength-1 || offset < 0 {
 		return fmt.Errorf("%w: offset %d, uuidLength %d, byteArrayLength %d", ErrOffsetOutside, offset, uuidLength, byteArrayLength)
 	}
 
