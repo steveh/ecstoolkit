@@ -434,7 +434,7 @@ func (c *DataChannel) readLoop(ctx context.Context, reconnect func() error) erro
 			if err := reconnect(); err != nil {
 				c.logger.Warn("Reconnect error", "error", err)
 
-				if closeErr := c.Close(); closeErr != nil {
+				if closeErr := c.Close(); closeErr != nil { //nomutant:conditionals-negation only chooses whether to log
 					c.logger.Error("Closing data channel failed", "error", closeErr)
 				}
 
@@ -448,7 +448,7 @@ func (c *DataChannel) readLoop(ctx context.Context, reconnect func() error) erro
 		c.incomingMessageHandler(rawMessage)
 
 		if err := c.outputMessageHandler(ctx, rawMessage); err != nil {
-			if closeErr := c.Close(); closeErr != nil {
+			if closeErr := c.Close(); closeErr != nil { //nomutant:conditionals-negation only chooses whether to log
 				c.logger.Error("Closing data channel failed", "error", closeErr)
 			}
 
