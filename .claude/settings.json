@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$(jq -r '.stop_hook_active // false')\" = true ] && exit 0; mise run check >&2 || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}

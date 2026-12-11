@@ -3,3 +3,16 @@ run = "golangci-lint run --fix"
 
 [tasks.test]
 run = "go test ./... -timeout 10s"
+
+[tasks.check]
+description = "Lint and test without modifying files"
+run = '''
+fail=0
+step() {
+  name=$1; shift
+  if out=$("$@" 2>&1); then echo "ok   $name"; else echo "FAIL $name"; echo "$out"; fail=1; fi
+}
+step lint golangci-lint run
+step test go test ./... -timeout 10s
+exit $fail
+'''
