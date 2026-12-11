@@ -928,6 +928,41 @@ func TestClientMessage_DeserializeHandshakeComplete(t *testing.T) {
 	require.NoError(t, err, "An error was thrown when one was not expected.")
 }
 
+func TestGetUUIDReadsWireOrder(t *testing.T) {
+	t.Parallel()
+
+	// One leading byte, then the low half (bytes 1-8) and the high half (bytes 9-16).
+	buf := make([]byte, 17)
+	for i := range buf {
+		buf[i] = byte(i)
+	}
+
+	tests := []struct {
+		name    string
+		offset  int
+		want    uuid.UUID
+		wantErr error
+	}{
+		{
+			name:   "reads the high half before the low half at the end of the buffer",
+			offset: 1,
+			want:   uuid.UUID{9, 10, 11, 12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6, 7, 8},
+		},
+		{name: "rejects a UUID that runs past the buffer", offset: 2, want: uuid.Nil, wantErr: message.ErrOffsetOutside},
+		{name: "rejects a negative offset", offset: -1, want: uuid.Nil, wantErr: message.ErrOffsetOutside},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := message.GetUUID(buf, tc.offset)
+
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func TestPutUuid(t *testing.T) {
 	t.Parallel()
 
