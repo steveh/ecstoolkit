@@ -17,3 +17,7 @@ generate:
 .PHONY: lint
 lint:
 	golangci-lint run --fix
+
+.PHONY: mutation
+mutation:
+	go tool gremlins unleash ./...

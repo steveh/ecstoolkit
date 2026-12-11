@@ -26,6 +26,12 @@ It represents a significant rewrite and modernization of the original library. T
 
 See [usage_test.go](usage_test.go) for examples.
 
+## Testing
+
+`mise run check` runs the linter and the tests. Name each test for the behaviour it checks, and prefer table-driven tests.
+
+Mutation testing: `make mutation` runs [gremlins](https://gremlins.dev). Mark an unkillable mutant with `//nomutant:<type> <reason>`. `/kill-mutants` adds tests one function at a time.
+
 ## Contributing
 
 I'm very happy to accept changes that would improve `ecstoolskit`'s usefulness as a library.
