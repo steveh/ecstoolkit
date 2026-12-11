@@ -199,6 +199,39 @@ func TestPutString(t *testing.T) {
 	}
 }
 
+func TestPutStringWritesField(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		offsetStart int
+		offsetEnd   int
+		input       string
+		want        string
+		wantErr     error
+	}{
+		{name: "pads the rest of the field with spaces", offsetStart: 0, offsetEnd: 3, input: "hi", want: "hi  "},
+		{name: "fills a field exactly", offsetStart: 1, offsetEnd: 3, input: "abc", want: "xabc"},
+		{name: "writes the last byte", offsetStart: 3, offsetEnd: 3, input: "z", want: "xxxz"},
+		{name: "rejects an end past the buffer", offsetStart: 0, offsetEnd: 4, input: "a", want: "xxxx", wantErr: message.ErrOffsetOutside},
+		{name: "rejects a start past the buffer", offsetStart: 4, offsetEnd: 3, input: "a", want: "xxxx", wantErr: message.ErrOffsetOutside},
+		{name: "rejects a start after the end", offsetStart: 2, offsetEnd: 1, input: "", want: "xxxx", wantErr: message.ErrOffsetOutside},
+		{name: "rejects a string longer than an offset field", offsetStart: 1, offsetEnd: 2, input: "abc", want: "xxxx", wantErr: message.ErrNotEnoughSpace},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			buf := []byte("xxxx")
+
+			err := message.PutString(buf, tc.offsetStart, tc.offsetEnd, tc.input)
+
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.want, string(buf))
+		})
+	}
+}
+
 func TestPutBytes(t *testing.T) {
 	t.Parallel()
 
