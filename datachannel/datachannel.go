@@ -137,8 +137,9 @@ func (c *DataChannel) Open(ctx context.Context, refreshTokenHandler RefreshToken
 	c.RegisterOutputStreamHandler(c.firstMessageHandler, false)
 
 	openRetrier := retry.RepeatableExponentialRetryer{
-		GeometricRatio:      config.RetryBase,
-		InitialDelayInMilli: rand.Intn(config.DataChannelRetryInitialDelayMillis) + config.DataChannelRetryInitialDelayMillis, //nolint:gosec
+		GeometricRatio: config.RetryBase,
+		//nolint:gosec // retry jitter, not security
+		InitialDelayInMilli: rand.Intn(config.DataChannelRetryInitialDelayMillis) + config.DataChannelRetryInitialDelayMillis, //nomutant:arithmetic-base only changes the retry delay
 		MaxDelayInMilli:     config.DataChannelRetryMaxIntervalMillis,
 		MaxAttempts:         config.DataChannelNumMaxRetries,
 		CallableFunc: func() error {
