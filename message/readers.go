@@ -111,14 +111,10 @@ func bytesToLong(input []byte) (int64, error) {
 
 // GetUUID gets the 128bit uuid from an array of bytes starting from the offset.
 func GetUUID(byteArray []byte, offset int) (uuid.UUID, error) {
-	byteArrayLength := len(byteArray)
-	if offset > byteArrayLength-1 || offset+uuidLength-1 > byteArrayLength-1 || offset < 0 {
-		return uuid.Nil, fmt.Errorf("%w: offset %d, uuidLength %d, byteArrayLength %d", ErrOffsetOutside, offset, uuidLength, byteArrayLength)
-	}
-
+	// GetLong bounds-checks both halves and returns ErrOffsetOutside.
 	leastSignificantLong, err := GetLong(byteArray, offset)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%w: getting LSB long value", ErrOffsetOutside)
+		return uuid.Nil, fmt.Errorf("getting LSB long value: %w", err)
 	}
 
 	leastSignificantBytes, err := LongToBytes(leastSignificantLong)
@@ -128,7 +124,7 @@ func GetUUID(byteArray []byte, offset int) (uuid.UUID, error) {
 
 	mostSignificantLong, err := GetLong(byteArray, offset+longLength)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("%w: getting MSB long value", ErrOffsetOutside)
+		return uuid.Nil, fmt.Errorf("getting MSB long value: %w", err)
 	}
 
 	mostSignificantBytes, err := LongToBytes(mostSignificantLong)
