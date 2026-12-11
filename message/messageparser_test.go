@@ -1048,6 +1048,41 @@ func TestGetBytesBounds(t *testing.T) {
 	}
 }
 
+func TestPutUUIDWritesWireOrder(t *testing.T) {
+	t.Parallel()
+
+	input := uuid.UUID{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
+	untouched := make([]byte, 17)
+
+	tests := []struct {
+		name    string
+		offset  int
+		want    []byte
+		wantErr error
+	}{
+		{
+			name:   "writes the low half before the high half at the end of the buffer",
+			offset: 1,
+			want:   []byte{0, 9, 10, 11, 12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6, 7, 8},
+		},
+		{name: "rejects a UUID one byte past the end without writing", offset: 2, want: untouched, wantErr: message.ErrOffsetOutside},
+		{name: "rejects a UUID half past the end without writing", offset: 5, want: untouched, wantErr: message.ErrOffsetOutside},
+		{name: "rejects a negative offset", offset: -1, want: untouched, wantErr: message.ErrOffsetOutside},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			buf := make([]byte, 17)
+
+			err := message.PutUUID(buf, tc.offset, input)
+
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.want, buf)
+		})
+	}
+}
+
 func TestPutUuid(t *testing.T) {
 	t.Parallel()
 
