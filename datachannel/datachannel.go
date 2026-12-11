@@ -619,6 +619,11 @@ func (c *DataChannel) resendOldestMessage(now time.Time) error {
 
 	streamMessage.LastSentTime = now
 
+	// Front returns a copy, so write the update back unless the message was acknowledged meanwhile.
+	c.outgoingMessageBuffer.replaceIf(func(m StreamingMessage) bool {
+		return m.SequenceNumber == streamMessage.SequenceNumber
+	}, streamMessage)
+
 	return nil
 }
 

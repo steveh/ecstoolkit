@@ -53,6 +53,20 @@ func (b *ListMessageBuffer[T]) ForcePushBack(item T) {
 	b.messages.PushBack(item)
 }
 
+// replaceIf replaces the first item for which the predicate returns true.
+func (b *ListMessageBuffer[T]) replaceIf(predicate func(T) bool, item T) {
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+
+	for e := b.messages.Front(); e != nil; e = e.Next() {
+		if current, ok := e.Value.(T); ok && predicate(current) {
+			e.Value = item
+
+			return
+		}
+	}
+}
+
 // RemoveIf iterates through the list and removes the first element for which the predicate returns true.
 // It returns the removed item (of type T) and true if an element was removed, otherwise the zero value of T and false.
 func (b *ListMessageBuffer[T]) RemoveIf(predicate func(T) bool) (T, bool) {
