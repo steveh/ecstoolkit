@@ -383,6 +383,9 @@ func (c *DataChannel) GetTargetID() string {
 	return c.targetID
 }
 
+// listen reads messages until the websocket reaches EOF or fails beyond reconnecting.
+//
+//nomutant:all wiring only; the logic is in readLoop and reconnectWithToken.
 func (c *DataChannel) listen(ctx context.Context, refreshTokenHandler RefreshTokenHandler) error {
 	errorRetrier := retry.RepeatableExponentialRetryer{
 		GeometricRatio:      config.RetryBase,
@@ -390,25 +393,35 @@ func (c *DataChannel) listen(ctx context.Context, refreshTokenHandler RefreshTok
 		MaxDelayInMilli:     config.DataChannelRetryMaxIntervalMillis,
 		MaxAttempts:         config.DataChannelNumMaxRetries,
 		CallableFunc: func() error {
-			token, err := refreshTokenHandler(ctx)
-			if err != nil {
-				return fmt.Errorf("getting reconnection token: %w", err)
-			}
-
-			if token == "" {
-				return ErrTimedOut
-			}
-
-			c.wsChannel.SetChannelToken(token)
-
-			if err := c.reconnect(); err != nil {
-				return fmt.Errorf("reconnecting data channel: %w", err)
-			}
-
-			return nil
+			return c.reconnectWithToken(ctx, refreshTokenHandler)
 		},
 	}
 
+	return c.readLoop(ctx, errorRetrier.Call)
+}
+
+// reconnectWithToken reopens the data channel with a fresh token.
+func (c *DataChannel) reconnectWithToken(ctx context.Context, refreshTokenHandler RefreshTokenHandler) error {
+	token, err := refreshTokenHandler(ctx)
+	if err != nil {
+		return fmt.Errorf("getting reconnection token: %w", err)
+	}
+
+	if token == "" {
+		return ErrTimedOut
+	}
+
+	c.wsChannel.SetChannelToken(token)
+
+	if err := c.reconnect(); err != nil {
+		return fmt.Errorf("reconnecting data channel: %w", err)
+	}
+
+	return nil
+}
+
+// readLoop hands each message to the handlers, and calls reconnect when a read fails.
+func (c *DataChannel) readLoop(ctx context.Context, reconnect func() error) error {
 	for {
 		rawMessage, err := c.wsChannel.ReadMessage()
 		if err != nil {
@@ -418,7 +431,7 @@ func (c *DataChannel) listen(ctx context.Context, refreshTokenHandler RefreshTok
 
 			c.logger.Warn("Trying to reconnect session", "sequenceNumber", c.streamDataSequenceNumber.Load(), "error", err)
 
-			if err := errorRetrier.Call(); err != nil {
+			if err := reconnect(); err != nil {
 				c.logger.Warn("Reconnect error", "error", err)
 
 				if closeErr := c.Close(); closeErr != nil {
