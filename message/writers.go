@@ -53,7 +53,8 @@ func IntegerToBytes(input int32) ([]byte, error) {
 // PutString puts a string value to a byte array starting from the specified offset.
 func PutString(byteArray []byte, offsetStart int, offsetEnd int, inputString string) error {
 	byteArrayLength := len(byteArray)
-	if offsetStart > byteArrayLength-1 || offsetEnd > byteArrayLength-1 || offsetStart > offsetEnd || offsetStart < 0 {
+	// offsetStart past the end is caught by offsetEnd > byteArrayLength-1 or offsetStart > offsetEnd.
+	if offsetEnd > byteArrayLength-1 || offsetStart > offsetEnd || offsetStart < 0 {
 		return fmt.Errorf("%w: offsetStart %d, offsetEnd %d, byteArrayLength %d", ErrOffsetOutside, offsetStart, offsetEnd, byteArrayLength)
 	}
 
