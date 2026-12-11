@@ -440,6 +440,9 @@ func (c *DataChannel) readLoop(ctx context.Context, reconnect func() error) erro
 
 				return fmt.Errorf("reconnecting websocket channel: %w", err)
 			}
+
+			// The failed read returned no message to handle.
+			continue
 		}
 
 		c.incomingMessageHandler(rawMessage)
