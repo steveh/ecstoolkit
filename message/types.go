@@ -143,23 +143,23 @@ const (
 	// ClientMessageHLOffset represents the offset of the header length field in the message.
 	ClientMessageHLOffset = 0
 	// ClientMessageMessageTypeOffset represents the offset of the message type field in the message.
-	ClientMessageMessageTypeOffset = ClientMessageHLOffset + ClientMessageHLLength
+	ClientMessageMessageTypeOffset = ClientMessageHLOffset + ClientMessageHLLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessageSchemaVersionOffset represents the offset of the schema version field in the message.
-	ClientMessageSchemaVersionOffset = ClientMessageMessageTypeOffset + ClientMessageMessageTypeLength
+	ClientMessageSchemaVersionOffset = ClientMessageMessageTypeOffset + ClientMessageMessageTypeLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessageCreatedDateOffset represents the offset of the created date field in the message.
-	ClientMessageCreatedDateOffset = ClientMessageSchemaVersionOffset + ClientMessageSchemaVersionLength
+	ClientMessageCreatedDateOffset = ClientMessageSchemaVersionOffset + ClientMessageSchemaVersionLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessageSequenceNumberOffset represents the offset of the sequence number field in the message.
-	ClientMessageSequenceNumberOffset = ClientMessageCreatedDateOffset + ClientMessageCreatedDateLength
+	ClientMessageSequenceNumberOffset = ClientMessageCreatedDateOffset + ClientMessageCreatedDateLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessageFlagsOffset represents the offset of the flags field in the message.
-	ClientMessageFlagsOffset = ClientMessageSequenceNumberOffset + ClientMessageSequenceNumberLength
+	ClientMessageFlagsOffset = ClientMessageSequenceNumberOffset + ClientMessageSequenceNumberLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessageMessageIDOffset represents the offset of the message ID field in the message.
-	ClientMessageMessageIDOffset = ClientMessageFlagsOffset + ClientMessageFlagsLength
+	ClientMessageMessageIDOffset = ClientMessageFlagsOffset + ClientMessageFlagsLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessagePayloadDigestOffset represents the offset of the payload digest field in the message.
-	ClientMessagePayloadDigestOffset = ClientMessageMessageIDOffset + ClientMessageMessageIDLength
+	ClientMessagePayloadDigestOffset = ClientMessageMessageIDOffset + ClientMessageMessageIDLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessagePayloadTypeOffset represents the offset of the payload type field in the message.
-	ClientMessagePayloadTypeOffset = ClientMessagePayloadDigestOffset + ClientMessagePayloadDigestLength
+	ClientMessagePayloadTypeOffset = ClientMessagePayloadDigestOffset + ClientMessagePayloadDigestLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessagePayloadLengthOffset represents the offset of the payload length field in the message.
-	ClientMessagePayloadLengthOffset = ClientMessagePayloadTypeOffset + ClientMessagePayloadTypeLength
+	ClientMessagePayloadLengthOffset = ClientMessagePayloadTypeOffset + ClientMessagePayloadTypeLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 	// ClientMessagePayloadOffset represents the offset of the payload data in the message.
-	ClientMessagePayloadOffset = ClientMessagePayloadLengthOffset + ClientMessagePayloadLengthLength
+	ClientMessagePayloadOffset = ClientMessagePayloadLengthOffset + ClientMessagePayloadLengthLength //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 )

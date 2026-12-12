@@ -7,7 +7,7 @@ import (
 
 // Log levels.
 const (
-	LevelTrace = slog.Level(-8)
+	LevelTrace = slog.Level(-8) //nomutant:invert-negatives constant, evaluated at compile time so coverage never reaches this line
 	LevelDebug = slog.LevelDebug
 	LevelInfo  = slog.LevelInfo
 	LevelWarn  = slog.LevelWarn

@@ -24,7 +24,7 @@ import (
 
 const (
 	// ResizeSleepInterval defines the interval between terminal size checks.
-	ResizeSleepInterval = time.Millisecond * 500
+	ResizeSleepInterval = time.Millisecond * 500 //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
 
 	// StdinBufferLimit defines the maximum size of the standard input buffer.
 	StdinBufferLimit = 1024
