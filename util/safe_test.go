@@ -34,3 +34,28 @@ func TestSafeUint32(t *testing.T) {
 		})
 	}
 }
+
+func TestSafeInt32(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		value   int64
+		want    int32
+		wantErr error
+	}{
+		{name: "converts a negative value", value: -5, want: -5},
+		{name: "converts the largest int32", value: math.MaxInt32, want: math.MaxInt32},
+		{name: "rejects a value above the int32 range", value: math.MaxInt32 + 1, wantErr: util.ErrOverflow},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := util.SafeInt32(tc.value)
+
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
