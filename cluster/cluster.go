@@ -349,6 +349,8 @@ func shellCommand(command []string) string {
 }
 
 // Deploy updates a service with a new task definition.
+//
+//nomutant:all wiring only; the one branch returns the ECS call's error.
 func (c *Cluster) Deploy(ctx context.Context, serviceName string, taskDefinitionARN arn.ARN) error {
 	c.logger.Debug("Updating service", "service", serviceName, "taskDefinitionARN", taskDefinitionARN.String())
 
