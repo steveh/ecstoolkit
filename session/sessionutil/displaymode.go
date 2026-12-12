@@ -24,9 +24,14 @@ func NewDisplayMode(logger log.T) DisplayMode {
 }
 
 // DisplayMessage function displays the output on the screen.
+//
+//nomutant:all wiring only; the writing and error logging are in writeMessage.
 func (d *DisplayMode) DisplayMessage(message message.ClientMessage) {
-	var out io.Writer = os.Stdout
+	d.writeMessage(os.Stdout, message)
+}
 
+// writeMessage writes the message payload to out, logging a failure to write.
+func (d *DisplayMode) writeMessage(out io.Writer, message message.ClientMessage) {
 	if _, err := fmt.Fprint(out, string(message.Payload)); err != nil {
 		d.logger.Error("Error writing message to output", "error", err)
 	}
