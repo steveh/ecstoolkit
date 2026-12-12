@@ -988,18 +988,12 @@ func (c *DataChannel) handleEncryptionChallengeRequestOutputMessage(outputMessag
 func (c *DataChannel) handleDefaultOutputMessage(outputMessage message.ClientMessage) error {
 	c.logger.Trace("Processing incoming stream data message", "sequenceNumber", outputMessage.SequenceNumber)
 
-	// Decrypt if encryption is enabled and payload type is output
-	if c.encryptionEnabled &&
-		(outputMessage.PayloadType == uint32(message.Output) ||
-			outputMessage.PayloadType == uint32(message.StdErr) ||
-			outputMessage.PayloadType == uint32(message.ExitCode)) {
-		var err error
-
-		outputMessage.Payload, err = c.encryption.Decrypt(outputMessage.Payload)
-		if err != nil {
-			return fmt.Errorf("decrypting incoming data payload: %w", err)
-		}
+	payload, err := c.decryptOutput(outputMessage)
+	if err != nil {
+		return fmt.Errorf("decrypting incoming data payload: %w", err)
 	}
+
+	outputMessage.Payload = payload
 
 	isHandlerReady, err := c.processOutputMessageWithHandlers(outputMessage)
 	if err != nil {
@@ -1014,6 +1008,18 @@ func (c *DataChannel) handleDefaultOutputMessage(outputMessage message.ClientMes
 
 	// Acknowledge outputMessage only if session specific handler is ready
 	return c.sendAcknowledgeMessage(outputMessage)
+}
+
+// decryptOutput returns the message payload, decrypted if encryption is enabled and it is output, standard error or an exit code.
+func (c *DataChannel) decryptOutput(outputMessage message.ClientMessage) ([]byte, error) {
+	if c.encryptionEnabled &&
+		(outputMessage.PayloadType == uint32(message.Output) ||
+			outputMessage.PayloadType == uint32(message.StdErr) ||
+			outputMessage.PayloadType == uint32(message.ExitCode)) {
+		return c.encryption.Decrypt(outputMessage.Payload) //nolint:wrapcheck // callers wrap
+	}
+
+	return outputMessage.Payload, nil
 }
 
 // handleUnexpectedSequenceMessage handles messages with unexpected sequence numbers.
@@ -1054,18 +1060,12 @@ func (c *DataChannel) processBufferedMessage(outputMessage message.ClientMessage
 		return fmt.Errorf("deserializing raw message: %w", err)
 	}
 
-	// Decrypt if encryption is enabled and payload type is output
-	if c.encryptionEnabled &&
-		(outputMessage.PayloadType == uint32(message.Output) ||
-			outputMessage.PayloadType == uint32(message.StdErr) ||
-			outputMessage.PayloadType == uint32(message.ExitCode)) {
-		var err error
-
-		outputMessage.Payload, err = c.encryption.Decrypt(outputMessage.Payload)
-		if err != nil {
-			return fmt.Errorf("decrypting buffered message data payload: %w", err)
-		}
+	payload, err := c.decryptOutput(outputMessage)
+	if err != nil {
+		return fmt.Errorf("decrypting buffered message data payload: %w", err)
 	}
+
+	outputMessage.Payload = payload
 
 	if _, err := c.processOutputMessageWithHandlers(outputMessage); err != nil {
 		return fmt.Errorf("processing output message with handlers: %w", err)
