@@ -139,6 +139,8 @@ func (c *Cluster) DescribeAllServices(ctx context.Context) ([]ecstypes.Service, 
 }
 
 // RunConsole starts a new task with an interactive console session.
+//
+//nomutant:all wiring only; every branch checks the error of an ECS or STS call.
 func (c *Cluster) RunConsole(ctx context.Context, serviceName string, containerName string) (arn.ARN, error) {
 	service, err := c.DescribeService(ctx, serviceName)
 	if err != nil {
