@@ -73,6 +73,8 @@ func (s *ShellSession) Name() string {
 }
 
 // SetSessionHandlers sets up handlers for terminal input, resizing, and control signals.
+//
+//nomutant:all wiring only; the restore error handling is in withRestoreError.
 func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -88,13 +90,7 @@ func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 
 	defer func() {
 		if oldState != nil {
-			if restoreErr := term.Restore(fd, oldState); restoreErr != nil {
-				if err == nil {
-					err = fmt.Errorf("restoring terminal state: %w", restoreErr)
-				} else {
-					s.logger.Error("Error restoring terminal state", "error", restoreErr)
-				}
-			}
+			err = s.withRestoreError(err, term.Restore(fd, oldState))
 		}
 	}()
 
@@ -162,6 +158,22 @@ func (s *ShellSession) HandleControlSignals(ctx context.Context) error {
 			}
 		}
 	}
+}
+
+// withRestoreError returns err, or the restore error when err is nil.
+// A restore error that would hide err is logged instead.
+func (s *ShellSession) withRestoreError(err, restoreErr error) error {
+	if restoreErr == nil {
+		return err
+	}
+
+	if err == nil {
+		return fmt.Errorf("restoring terminal state: %w", restoreErr)
+	}
+
+	s.logger.Error("Error restoring terminal state", "error", restoreErr)
+
+	return err
 }
 
 // forwardSignal sends the terminal byte for a control signal to the agent, and ignores other signals.
