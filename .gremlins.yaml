@@ -1,0 +1,4 @@
+unleash:
+  # Generated mocks (mockery) are not code under test.
+  exclude-files:
+    - "(^|/)mocks/"
