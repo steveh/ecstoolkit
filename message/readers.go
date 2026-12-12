@@ -45,7 +45,8 @@ func GetUInteger(byteArray []byte, offset int) (uint32, error) {
 // GetInteger gets an integer value from a byte array starting from the specified offset.
 func GetInteger(byteArray []byte, offset int) (int32, error) {
 	byteArrayLength := len(byteArray)
-	if offset > byteArrayLength-1 || offset+integerLength > byteArrayLength || offset < 0 {
+	// offset past the end is caught by offset+integerLength > byteArrayLength.
+	if offset+integerLength > byteArrayLength || offset < 0 {
 		return 0, fmt.Errorf("%w: offset %d, integerLength %d, byteArrayLength %d", ErrOffsetOutside, offset, integerLength, byteArrayLength)
 	}
 
