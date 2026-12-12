@@ -2,17 +2,28 @@
 run = "golangci-lint run --fix"
 
 [tasks.test]
-run = "go test ./... -timeout 10s"
+run = "go test -race ./... -timeout 30s"
+
+[tasks.generate]
+description = "Regenerate mocks"
+run = "go tool mockery --log-level=error"
 
 [tasks.check]
-description = "Lint and test without modifying files"
+description = "Lint, check mocks and test without modifying tracked files"
 run = '''
 fail=0
 step() {
   name=$1; shift
   if out=$("$@" 2>&1); then echo "ok   $name"; else echo "FAIL $name"; echo "$out"; fail=1; fi
 }
+mocks() {
+  sums() { git ls-files -co --exclude-standard | grep -E '(^|/)mocks/|(^|/)mock_[^/]*_test\.go$' | xargs shasum; }
+  before=$(sums)
+  go tool mockery --log-level=error || return 1
+  [ "$before" = "$(sums)" ] || { echo "mocks were out of date and have been regenerated"; return 1; }
+}
 step lint golangci-lint run
-step test go test ./... -timeout 10s
+step mocks mocks
+step test go test -race ./... -timeout 30s
 exit $fail
 '''

@@ -1,10 +1,11 @@
 package executor
 
 import (
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -12,9 +13,9 @@ import (
 func TestNewSessionWiresTheIDsIntoTheSession(t *testing.T) {
 	t.Parallel()
 
-	e := &Executor{logger: log.NewMockLog()}
+	e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
-	sess, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), aws.String("token"))
+	sess, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), aws.String("token"), io.Discard)
 
 	require.NoError(t, err)
 	assert.Equal(t, "session-1", sess.GetSessionID())
@@ -36,9 +37,9 @@ func TestNewSessionRejectsAnIncompleteResponse(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			e := &Executor{logger: log.NewMockLog()}
+			e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
-			_, err := e.newSession("ecs:cluster_task_runtime", tc.sessionID, tc.streamURL, aws.String("token"))
+			_, err := e.newSession("ecs:cluster_task_runtime", tc.sessionID, tc.streamURL, aws.String("token"), io.Discard)
 
 			require.ErrorIs(t, err, ErrIncompleteSession)
 		})
@@ -48,9 +49,9 @@ func TestNewSessionRejectsAnIncompleteResponse(t *testing.T) {
 func TestNewSessionAcceptsAMissingToken(t *testing.T) {
 	t.Parallel()
 
-	e := &Executor{logger: log.NewMockLog()}
+	e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
-	_, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), nil)
+	_, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), nil, io.Discard)
 
 	require.NoError(t, err)
 }

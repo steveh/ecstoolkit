@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -8,7 +9,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +57,7 @@ func TestGetAccountID(t *testing.T) {
 		t.Parallel()
 
 		client, calls := newTestSTSClient(t, http.StatusOK)
-		c := &Cluster{stsClient: client, accountID: "999999999999", logger: log.NewMockLog()}
+		c := &Cluster{stsClient: client, accountID: "999999999999", logger: slog.New(slog.DiscardHandler)}
 
 		got, err := c.getAccountID(t.Context())
 
@@ -70,7 +70,7 @@ func TestGetAccountID(t *testing.T) {
 		t.Parallel()
 
 		client, calls := newTestSTSClient(t, http.StatusOK)
-		c := &Cluster{stsClient: client, logger: log.NewMockLog()}
+		c := &Cluster{stsClient: client, logger: slog.New(slog.DiscardHandler)}
 
 		got, err := c.getAccountID(t.Context())
 		require.NoError(t, err)
@@ -86,7 +86,7 @@ func TestGetAccountID(t *testing.T) {
 		t.Parallel()
 
 		client, _ := newTestSTSClient(t, http.StatusForbidden)
-		c := &Cluster{stsClient: client, logger: log.NewMockLog()}
+		c := &Cluster{stsClient: client, logger: slog.New(slog.DiscardHandler)}
 
 		got, err := c.getAccountID(t.Context())
 

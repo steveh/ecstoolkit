@@ -24,11 +24,21 @@ It represents a significant rewrite and modernization of the original library. T
 
 ## Usage
 
+Three packages are public. Everything else is under `internal/`.
+
+| Package    | Use                                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `cluster`  | Describe, deploy, restart and scale services; list and run tasks; list and retag task definitions. Methods return AWS SDK types. |
+| `executor` | Open a shell or forward a port to a container in a running task, and wait for its Execute Command agent.                         |
+| `log`      | The `slog` levels the toolkit logs at, including `LevelTrace`.                                                                   |
+
+`cluster` and `executor` do not depend on each other. Both take an `aws.Config` and a `*slog.Logger`. A session reads input, writes output and takes control signals from `executor.IO`; its zero value uses `os.Stdin`, `os.Stdout` and `signal.Notify`.
+
 See [usage_test.go](usage_test.go) for examples.
 
 ## Testing
 
-`mise run check` runs the linter and the tests. Name each test for the behaviour it checks, and prefer table-driven tests.
+`mise run check` runs the linter, a mock freshness check and the tests with the race detector. Regenerate mocks with `mise run generate`. Name each test for the behaviour it checks, and prefer table-driven tests.
 
 Mutation testing: `make mutation` runs [gremlins](https://gremlins.dev). Mark an unkillable mutant with `//nomutant:<type> <reason>`. `/kill-mutants` adds tests one function at a time.
 

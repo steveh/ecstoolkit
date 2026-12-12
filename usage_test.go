@@ -6,64 +6,42 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/service/ecs"
-	"github.com/aws/aws-sdk-go-v2/service/kms"
-	"github.com/aws/aws-sdk-go-v2/service/ssm"
-	"github.com/steveh/ecstoolkit/cluster"
 	"github.com/steveh/ecstoolkit/executor"
-	"github.com/steveh/ecstoolkit/log"
 )
 
+func exampleTarget() executor.Target {
+	taskARN, _ := arn.Parse("arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef")
+
+	return executor.Target{
+		ClusterName:   "mycluster",
+		TaskARN:       taskARN,
+		ContainerName: "mycontainer",
+	}
+}
+
 //nolint:testableexamples // needs AWS credentials, so it has no Output to check
-func Example_withoutClusterWrapper() {
+func Example_shell() {
 	ctx := context.Background()
-	logger := slog.Default()
-
 	cfg, _ := config.LoadDefaultConfig(ctx)
-	ecsClient := ecs.NewFromConfig(cfg)
-	kmsClient := kms.NewFromConfig(cfg)
-	ssmClient := ssm.NewFromConfig(cfg)
 
-	exec := executor.NewExecutor(ecsClient, kmsClient, ssmClient, log.NewSlogger(logger))
+	exec := executor.New(cfg, slog.Default())
 
-	clusterName := "mycluster"
-	taskARN := "arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef"
-	containerName := "mycontainer"
-	shellCmd := "bash"
-	containerRuntimeID := "abcdef1234567890"
-
-	_ = exec.ShellSession(ctx, &executor.ShellSessionOptions{
-		ClusterName:        clusterName,
-		TaskARN:            taskARN,
-		ContainerName:      containerName,
-		ContainerRuntimeID: containerRuntimeID,
-		Command:            shellCmd,
+	_ = exec.Shell(ctx, &executor.ShellOptions{
+		Target:  exampleTarget(),
+		Command: []string{"bash"},
 	})
 }
 
 //nolint:testableexamples // needs AWS credentials, so it has no Output to check
-func Example_attachShellSession() {
+func Example_portForward() {
 	ctx := context.Background()
-	logger := slog.Default()
 	cfg, _ := config.LoadDefaultConfig(ctx)
 
-	clus := cluster.NewCluster(cfg, "mycluster", log.NewSlogger(logger))
-	taskARN, _ := arn.Parse("arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef")
-	containerName := "mycontainer"
-	shellCmd := []string{"bash"}
+	exec := executor.New(cfg, slog.Default())
 
-	_ = clus.AttachShellSession(ctx, taskARN, containerName, shellCmd)
-}
-
-//nolint:testableexamples // needs AWS credentials, so it has no Output to check
-func Example_attachPortForwardingSession() {
-	ctx := context.Background()
-	logger := slog.Default()
-	cfg, _ := config.LoadDefaultConfig(ctx)
-
-	clus := cluster.NewCluster(cfg, "mycluster", log.NewSlogger(logger))
-	taskARN, _ := arn.Parse("arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef")
-	containerName := "mycontainer"
-
-	_ = clus.AttachPortForwardingSession(ctx, taskARN, containerName, "", 8080, 8080)
+	_ = exec.PortForward(ctx, &executor.PortForwardOptions{
+		Target:     exampleTarget(),
+		RemotePort: 3000,
+		LocalPort:  8080,
+	})
 }

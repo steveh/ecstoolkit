@@ -6,41 +6,30 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/applicationautoscaling"
-	autoscalingtypes "github.com/aws/aws-sdk-go-v2/service/applicationautoscaling/types"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
-	"github.com/aws/aws-sdk-go-v2/service/kms"
-	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	"github.com/steveh/ecstoolkit/executor"
-	"github.com/steveh/ecstoolkit/log"
 )
 
 var (
 	// ErrServiceNotFound is returned when a requested service cannot be found in the cluster.
 	ErrServiceNotFound = errors.New("service not found")
-	// ErrContainerNotFound is returned when a requested container cannot be found in a task.
-	ErrContainerNotFound = errors.New("container not found")
-	// ErrTaskNotFound is returned when a requested task cannot be found in the cluster.
-	ErrTaskNotFound = errors.New("task not found")
 	// ErrNoTasks is returned when there are no running tasks in the service.
 	ErrNoTasks = errors.New("no tasks running")
-	// ErrInvalidImage is returned when the image format is not valid.
-	ErrInvalidImage = errors.New("invalid image format")
 	// ErrInvalidTaskDefinition is returned when the task definition ARN format is not valid.
 	ErrInvalidTaskDefinition = errors.New("invalid task definition ARN")
-	// ErrInvalidOption is returned when an invalid option is provided.
-	ErrInvalidOption = errors.New("invalid option")
+	// ErrTaskNotFound is returned when a task waited on is not found.
+	ErrTaskNotFound = errors.New("task not found")
+	// ErrRunTaskFailed is returned when RunTask reports a failure or starts no task.
+	ErrRunTaskFailed = errors.New("run task failed")
 )
-
-const maxWaitTime = 5 * time.Minute //nomutant:arithmetic-base only the AWS waiter timeout in RunConsole, which no test can wait out
 
 // ServiceTaskDefinition represents a service and its associated task definition.
 type ServiceTaskDefinition struct {
@@ -55,21 +44,15 @@ type Cluster struct {
 	autoscalingClient *applicationautoscaling.Client
 	clusterName       string
 	region            string
-	userID            string
 	accountID         string
-	executor          *executor.Executor
-	logger            log.T
+	logger            *slog.Logger
 }
 
-// NewCluster creates a new Cluster instance with the provided AWS configuration and cluster name.
-func NewCluster(awsCfg aws.Config, clusterName string, logger log.T) *Cluster {
+// New creates a Cluster for the named ECS cluster with clients built from awsCfg.
+func New(awsCfg aws.Config, clusterName string, logger *slog.Logger) *Cluster {
 	ecsClient := ecs.NewFromConfig(awsCfg)
-	kmsClient := kms.NewFromConfig(awsCfg)
-	ssmClient := ssm.NewFromConfig(awsCfg)
 	stsClient := sts.NewFromConfig(awsCfg)
 	autoscalingClient := applicationautoscaling.NewFromConfig(awsCfg)
-
-	exec := executor.NewExecutor(ecsClient, kmsClient, ssmClient, logger)
 
 	return &Cluster{
 		region:            awsCfg.Region,
@@ -77,7 +60,6 @@ func NewCluster(awsCfg aws.Config, clusterName string, logger log.T) *Cluster {
 		stsClient:         stsClient,
 		autoscalingClient: autoscalingClient,
 		clusterName:       clusterName,
-		executor:          exec,
 		logger:            logger.With("subsystem", "Cluster"),
 	}
 }
@@ -140,86 +122,14 @@ func (c *Cluster) DescribeAllServices(ctx context.Context) ([]ecstypes.Service, 
 	return services, nil
 }
 
-// RunConsole starts a new task with an interactive console session.
-//
-//nomutant:all wiring only; every branch checks the error of an ECS or STS call.
-func (c *Cluster) RunConsole(ctx context.Context, serviceName string, containerName string) (arn.ARN, error) {
-	service, err := c.DescribeService(ctx, serviceName)
-	if err != nil {
-		return arn.ARN{}, err
-	}
-
-	userID, err := c.getUserID(ctx)
-	if err != nil {
-		return arn.ARN{}, fmt.Errorf("get caller identity: %w", err)
-	}
-
-	c.logger.Debug("Running task", "service", serviceName, "container", containerName)
-
-	res, err := c.ecsClient.RunTask(ctx, &ecs.RunTaskInput{
-		Cluster:                  aws.String(c.clusterName),
-		TaskDefinition:           service.TaskDefinition,
-		CapacityProviderStrategy: nil,
-		Count:                    aws.Int32(1),
-		EnableECSManagedTags:     true,
-		EnableExecuteCommand:     true,
-		LaunchType:               ecstypes.LaunchTypeFargate,
-		NetworkConfiguration: &ecstypes.NetworkConfiguration{
-			AwsvpcConfiguration: &ecstypes.AwsVpcConfiguration{
-				Subnets:        service.NetworkConfiguration.AwsvpcConfiguration.Subnets,
-				AssignPublicIp: service.NetworkConfiguration.AwsvpcConfiguration.AssignPublicIp,
-				SecurityGroups: service.NetworkConfiguration.AwsvpcConfiguration.SecurityGroups,
-			},
-		},
-		Overrides: &ecstypes.TaskOverride{
-			ContainerOverrides: []ecstypes.ContainerOverride{
-				{
-					Name:    aws.String(containerName),
-					Command: []string{"sleep", "86400"}, // Sleep for 24 hours to keep container running
-				},
-			},
-		},
-		PropagateTags: ecstypes.PropagateTagsTaskDefinition,
-		StartedBy:     aws.String(userID),
-		Tags: []ecstypes.Tag{
-			{
-				Key:   aws.String("StartedBy"),
-				Value: aws.String(userID),
-			},
-		},
-	})
-	if err != nil {
-		return arn.ARN{}, fmt.Errorf("running task: %w", err)
-	}
-
-	taskARN, err := arn.Parse(*res.Tasks[0].TaskArn)
-	if err != nil {
-		return arn.ARN{}, fmt.Errorf("parsing running task arn: %w", err)
-	}
-
-	c.logger.Info("Waiting for task to start", "maxWaitTime", maxWaitTime)
-
-	waiter := ecs.NewTasksRunningWaiter(c.ecsClient, func(o *ecs.TasksRunningWaiterOptions) {
-		o.LogWaitAttempts = true
-	})
-	if err := waiter.Wait(ctx, &ecs.DescribeTasksInput{
-		Cluster: aws.String(c.clusterName),
-		Tasks:   []string{taskARN.String()},
-	}, maxWaitTime); err != nil {
-		return arn.ARN{}, fmt.Errorf("waiting for task to start: %w", err)
-	}
-
-	return taskARN, nil
-}
-
-// DescribeTaskDefinition retrieves the task definition for a given family.
+// DescribeTaskDefinition describes a task definition, with its tags. taskDefinition is a family, family:revision or an ARN.
 //
 //nomutant:all wiring only; the one branch returns the ECS call's error.
-func (c *Cluster) DescribeTaskDefinition(ctx context.Context, family string) (*ecs.DescribeTaskDefinitionOutput, error) {
-	c.logger.Debug("Describing task definition", "family", family)
+func (c *Cluster) DescribeTaskDefinition(ctx context.Context, taskDefinition string) (*ecs.DescribeTaskDefinitionOutput, error) {
+	c.logger.Debug("Describing task definition", "taskDefinition", taskDefinition)
 
 	describe, err := c.ecsClient.DescribeTaskDefinition(ctx, &ecs.DescribeTaskDefinitionInput{
-		TaskDefinition: aws.String(family),
+		TaskDefinition: aws.String(taskDefinition),
 		Include:        []ecstypes.TaskDefinitionField{ecstypes.TaskDefinitionFieldTags},
 	})
 	if err != nil {
@@ -246,9 +156,7 @@ func (c *Cluster) ReplaceTaskDefinitionTag(ctx context.Context, taskDefinitionAR
 	taskDefinition := describe.TaskDefinition
 	containerDefinitions := taskDefinition.ContainerDefinitions
 
-	if err := replaceImageTags(containerDefinitions, replacer); err != nil {
-		return arn.ARN{}, err
-	}
+	replaceImageTags(containerDefinitions, replacer)
 
 	c.logger.Debug("Registering task definition", "family", family)
 
@@ -281,73 +189,6 @@ func (c *Cluster) ReplaceTaskDefinitionTag(ctx context.Context, taskDefinitionAR
 	}
 
 	return replacementARN, nil
-}
-
-// AttachPortForwardingSession attaches to a running container and forwards a port to the local machine.
-//
-//nomutant:all wiring only; both branches return the error of an ECS call or the executor.
-func (c *Cluster) AttachPortForwardingSession(ctx context.Context, taskARN arn.ARN, containerName string, host string, portNumber int, localPortNumber int) error {
-	containerRuntimeID, err := c.getContainerRuntimeID(ctx, taskARN, containerName)
-	if err != nil {
-		return err
-	}
-
-	if err := c.executor.PortForwardSession(ctx, &executor.PortForwardSessionOptions{
-		ClusterName:        c.clusterName,
-		TaskARN:            taskARN.String(),
-		ContainerRuntimeID: containerRuntimeID,
-		Host:               host,
-		PortNumber:         portNumber,
-		LocalPortNumber:    localPortNumber,
-	}); err != nil {
-		return fmt.Errorf("starting port forwarding session: %w", err)
-	}
-
-	return nil
-}
-
-// AttachShellSession attaches to a running container and executes a command in a shell session.
-//
-//nomutant:all wiring only; the command quoting is in shellCommand.
-func (c *Cluster) AttachShellSession(ctx context.Context, taskARN arn.ARN, containerName string, command []string) error {
-	containerRuntimeID, err := c.getContainerRuntimeID(ctx, taskARN, containerName)
-	if err != nil {
-		return err
-	}
-
-	c.logger.Debug("Attaching shell session", "taskARN", taskARN.String(), "containerName", containerName, "containerRuntimeID", containerRuntimeID)
-
-	commandStr := shellCommand(command)
-
-	c.logger.Debug("Command to execute", "command", commandStr)
-
-	if err := c.executor.ShellSession(ctx, &executor.ShellSessionOptions{
-		ClusterName:        c.clusterName,
-		TaskARN:            taskARN.String(),
-		ContainerName:      containerName,
-		ContainerRuntimeID: containerRuntimeID,
-		Command:            commandStr,
-	}); err != nil {
-		return fmt.Errorf("starting shell session: %w", err)
-	}
-
-	return nil
-}
-
-// shellCommand joins command into one shell string, single-quoting every argument after the first.
-func shellCommand(command []string) string {
-	escapedCommandParts := make([]string, len(command))
-
-	for i, part := range command {
-		escapedPart := part
-		if i > 0 {
-			escapedPart = "'" + strings.ReplaceAll(part, "'", `'\''`) + "'"
-		}
-
-		escapedCommandParts[i] = escapedPart
-	}
-
-	return strings.Join(escapedCommandParts, " ")
 }
 
 // Deploy updates a service with a new task definition.
@@ -453,30 +294,6 @@ func firstService(services []ecstypes.Service) (*ecstypes.Service, error) {
 	return &services[0], nil
 }
 
-// Start starts a service by enabling autoscaling.
-func (c *Cluster) Start(ctx context.Context, serviceName string) error {
-	return c.Autoscale(ctx, serviceName, &AutoscalingOptions{
-		ScaleIn:          aws.Bool(true),
-		ScaleOut:         aws.Bool(true),
-		ScheduledScaling: aws.Bool(true),
-	})
-}
-
-// Stop stops a service by disabling autoscaling and setting the desired count to zero.
-//
-//nomutant:all wiring only; the one branch returns the autoscaling call's error.
-func (c *Cluster) Stop(ctx context.Context, serviceName string) error {
-	if err := c.Autoscale(ctx, serviceName, &AutoscalingOptions{
-		ScaleIn:          aws.Bool(false),
-		ScaleOut:         aws.Bool(false),
-		ScheduledScaling: aws.Bool(false),
-	}); err != nil {
-		return err
-	}
-
-	return c.setDesiredCount(ctx, serviceName, 0)
-}
-
 // Restart restarts a service by forcing a new deployment.
 //
 //nomutant:all wiring only; the one branch returns the ECS call's error.
@@ -543,16 +360,21 @@ func addAwslogsGroups(names map[string]struct{}, containers []ecstypes.Container
 	}
 }
 
-func (c *Cluster) getUserID(ctx context.Context) (string, error) {
-	if c.userID != "" {
-		return c.userID, nil
+// SetDesiredCount sets the desired task count of a service.
+//
+//nomutant:all wiring only; the one branch returns the ECS call's error.
+func (c *Cluster) SetDesiredCount(ctx context.Context, serviceName string, desiredCount int32) error {
+	c.logger.Debug("Setting desired count", "service", serviceName, "desiredCount", desiredCount)
+
+	if _, err := c.ecsClient.UpdateService(ctx, &ecs.UpdateServiceInput{
+		Cluster:      &c.clusterName,
+		Service:      &serviceName,
+		DesiredCount: aws.Int32(desiredCount),
+	}); err != nil {
+		return fmt.Errorf("updating desired count: %w", err)
 	}
 
-	if err := c.getCallerIdentity(ctx); err != nil {
-		return "", err
-	}
-
-	return c.userID, nil
+	return nil
 }
 
 func (c *Cluster) getAccountID(ctx context.Context) (string, error) {
@@ -575,113 +397,46 @@ func (c *Cluster) getCallerIdentity(ctx context.Context) error {
 		return fmt.Errorf("get caller identity: %w", err)
 	}
 
-	c.userID = *res.UserId
 	c.accountID = *res.Account
 
 	return nil
 }
 
-//nomutant:all wiring only; the container search is in containerRuntimeID.
-func (c *Cluster) getContainerRuntimeID(ctx context.Context, taskARN arn.ARN, containerName string) (string, error) {
-	c.logger.Debug("Describing task", "taskARN", taskARN.String())
-
-	describe, err := c.ecsClient.DescribeTasks(ctx, &ecs.DescribeTasksInput{
-		Cluster: aws.String(c.clusterName),
-		Tasks:   []string{taskARN.String()},
-	})
-	if err != nil {
-		return "", fmt.Errorf("describing tasks: %w", err)
-	}
-
-	return containerRuntimeID(describe.Tasks, containerName)
-}
-
-// containerRuntimeID returns the runtime ID of the named container in the tasks.
-func containerRuntimeID(tasks []ecstypes.Task, containerName string) (string, error) {
-	if len(tasks) == 0 {
-		return "", ErrTaskNotFound
-	}
-
-	for _, t := range tasks {
-		for _, c := range t.Containers {
-			if c.Name == nil || c.RuntimeId == nil {
-				continue
-			}
-
-			if *c.Name == containerName {
-				return *c.RuntimeId, nil
-			}
-		}
-	}
-
-	return "", ErrContainerNotFound
-}
-
-//nomutant:all wiring only; the one branch returns the Application Auto Scaling call's error.
-func (c *Cluster) describeScalableTargets(ctx context.Context, serviceName string) ([]autoscalingtypes.ScalableTarget, error) {
-	resourceID := fmt.Sprintf("service/%s/%s", c.clusterName, serviceName)
-
-	c.logger.Debug("Describing scalable targets", "service", serviceName, "cluster", c.clusterName)
-
-	res, err := c.autoscalingClient.DescribeScalableTargets(ctx, &applicationautoscaling.DescribeScalableTargetsInput{
-		ServiceNamespace:  autoscalingtypes.ServiceNamespaceEcs,
-		ScalableDimension: autoscalingtypes.ScalableDimensionECSServiceDesiredCount,
-		ResourceIds:       []string{resourceID},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("describing scalable targets: %w", err)
-	}
-
-	return res.ScalableTargets, nil
-}
-
-//nomutant:all wiring only; the one branch returns the ECS call's error.
-func (c *Cluster) setDesiredCount(ctx context.Context, serviceName string, desiredCount int32) error {
-	c.logger.Debug("Setting desired count", "service", serviceName, "desiredCount", desiredCount)
-
-	if _, err := c.ecsClient.UpdateService(ctx, &ecs.UpdateServiceInput{
-		Cluster:      &c.clusterName,
-		Service:      &serviceName,
-		DesiredCount: aws.Int32(desiredCount),
-	}); err != nil {
-		return fmt.Errorf("updating desired count: %w", err)
-	}
-
-	return nil
-}
-
 // replaceImageTags sets each container's image tag to what replacer returns for it.
-func replaceImageTags(containers []ecstypes.ContainerDefinition, replacer func(repo, image, tag string) string) error {
+// An image pinned by digest is left alone, and so is an image for which replacer returns its current tag or "".
+func replaceImageTags(containers []ecstypes.ContainerDefinition, replacer func(repo, image, tag string) string) {
 	for i, container := range containers {
-		repo, image, tag, err := splitImage(*container.Image)
-		if err != nil {
-			return fmt.Errorf("split image: %w", err)
+		uri := aws.ToString(container.Image)
+		if uri == "" || strings.Contains(uri, "@") {
+			continue
 		}
+
+		name, repo, image, tag := splitImage(uri)
 
 		replacement := replacer(repo, image, tag)
+		if replacement == "" || replacement == tag {
+			continue
+		}
 
-		containers[i].Image = aws.String(fmt.Sprintf("%s/%s:%s", repo, image, replacement))
+		containers[i].Image = aws.String(name + ":" + replacement)
 	}
-
-	return nil
 }
 
-func splitImage(uri string) (string, string, string, error) {
-	firstParts := strings.SplitN(uri, "/", 2) //nolint:mnd
-	if len(firstParts) < 2 {                  //nolint:mnd
-		return "", "", "", fmt.Errorf("%w: splitting repo and image: %s", ErrInvalidImage, uri)
+// splitImage splits an image reference into its name (everything before the tag), the repository host
+// (the first path component, if there is more than one), the image path and the tag.
+// The tag separator is the last ":" after the last "/", so a registry port is not mistaken for a tag.
+func splitImage(uri string) (string, string, string, string) {
+	name, tag := uri, ""
+	if i := strings.LastIndex(uri, ":"); i > strings.LastIndex(uri, "/") {
+		name, tag = uri[:i], uri[i+1:]
 	}
 
-	secondParts := strings.Split(firstParts[1], ":")
-	if len(secondParts) < 2 { //nolint:mnd
-		return "", "", "", fmt.Errorf("%w: splitting image and tag: %s", ErrInvalidImage, uri)
+	repo, image, ok := strings.Cut(name, "/")
+	if !ok {
+		repo, image = "", name
 	}
 
-	repo := firstParts[0]
-	image := secondParts[0]
-	tag := secondParts[1]
-
-	return repo, image, tag, nil
+	return name, repo, image, tag
 }
 
 func splitTaskDefinitionARN(taskDefinitionARN arn.ARN) (string, int, error) {
