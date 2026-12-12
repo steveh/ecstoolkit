@@ -21,6 +21,73 @@ func challengeMessage(t *testing.T, challenge []byte) message.ClientMessage {
 	return getClientMessage(0, message.OutputStreamMessage, uint32(message.EncChallengeRequest), payload)
 }
 
+func TestHandleEncryptionChallengeRequestOutputMessage(t *testing.T) {
+	t.Parallel()
+
+	t.Run("acknowledges the message and then answers the challenge", func(t *testing.T) {
+		t.Parallel()
+
+		mockWsChannel := &communicatorMocks.IWebSocketChannel{}
+		dataChannel := getDataChannel(t, mockWsChannel)
+
+		encrypter := &mocks.IEncrypter{}
+		encrypter.On("Decrypt", mock.Anything).Return([]byte("plain"), nil)
+		encrypter.On("Encrypt", mock.Anything).Return([]byte("to agent"), nil)
+		dataChannel.encryption = encrypter
+
+		var sentTypes []string
+
+		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(func(data []byte, _ int) error {
+			var sent message.ClientMessage
+			if err := sent.DeserializeClientMessage(data); err != nil {
+				return err
+			}
+
+			sentTypes = append(sentTypes, sent.MessageType)
+
+			return nil
+		})
+
+		require.NoError(t, dataChannel.handleEncryptionChallengeRequestOutputMessage(challengeMessage(t, []byte("from agent"))))
+		assert.Equal(t, []string{message.AcknowledgeMessage, message.InputStreamMessage}, sentTypes)
+	})
+
+	t.Run("stops when the acknowledgement fails", func(t *testing.T) {
+		t.Parallel()
+
+		mockWsChannel := &communicatorMocks.IWebSocketChannel{}
+		dataChannel := getDataChannel(t, mockWsChannel)
+
+		encrypter := &mocks.IEncrypter{}
+		dataChannel.encryption = encrypter
+
+		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(errMock)
+
+		err := dataChannel.handleEncryptionChallengeRequestOutputMessage(challengeMessage(t, []byte("from agent")))
+
+		require.ErrorIs(t, err, errMock)
+		encrypter.AssertNotCalled(t, "Decrypt", mock.Anything)
+	})
+
+	t.Run("reports a failure to answer the challenge", func(t *testing.T) {
+		t.Parallel()
+
+		mockWsChannel := &communicatorMocks.IWebSocketChannel{}
+		dataChannel := getDataChannel(t, mockWsChannel)
+
+		encrypter := &mocks.IEncrypter{}
+		encrypter.On("Decrypt", mock.Anything).Return(nil, errMock)
+		dataChannel.encryption = encrypter
+
+		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(nil)
+
+		err := dataChannel.handleEncryptionChallengeRequestOutputMessage(challengeMessage(t, []byte("from agent")))
+
+		require.ErrorIs(t, err, errMock)
+		require.ErrorContains(t, err, "handling encryption challenge request output message")
+	})
+}
+
 func TestHandleEncryptionChallengeRequest(t *testing.T) {
 	t.Parallel()
 
