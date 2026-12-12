@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/util"
+	"github.com/steveh/ecstoolkit/internal/util"
 	"github.com/stretchr/testify/require"
 )
 

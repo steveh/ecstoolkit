@@ -16,12 +16,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/google/uuid"
-	"github.com/steveh/ecstoolkit/communicator"
-	"github.com/steveh/ecstoolkit/config"
-	"github.com/steveh/ecstoolkit/datachannel"
-	"github.com/steveh/ecstoolkit/session"
-	"github.com/steveh/ecstoolkit/session/portsession"
-	"github.com/steveh/ecstoolkit/session/shellsession"
+	"github.com/steveh/ecstoolkit/internal/communicator"
+	"github.com/steveh/ecstoolkit/internal/config"
+	"github.com/steveh/ecstoolkit/internal/datachannel"
+	"github.com/steveh/ecstoolkit/internal/session"
+	"github.com/steveh/ecstoolkit/internal/session/portsession"
+	"github.com/steveh/ecstoolkit/internal/session/shellsession"
 )
 
 var (

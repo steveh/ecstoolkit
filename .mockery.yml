@@ -6,12 +6,12 @@ template: testify
 template-data:
   unroll-variadic: true
 packages:
-  github.com/steveh/ecstoolkit/communicator:
+  github.com/steveh/ecstoolkit/internal/communicator:
     interfaces:
       IWebSocketChannel: {}
-  github.com/steveh/ecstoolkit/datachannel:
+  github.com/steveh/ecstoolkit/internal/datachannel:
     interfaces:
       IDataChannel: {}
-  github.com/steveh/ecstoolkit/encryption:
+  github.com/steveh/ecstoolkit/internal/encryption:
     interfaces:
       IEncrypter: {}

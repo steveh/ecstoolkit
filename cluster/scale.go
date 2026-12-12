@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	autoscalingtypes "github.com/aws/aws-sdk-go-v2/service/applicationautoscaling/types"
-	"github.com/steveh/ecstoolkit/util"
+	"github.com/steveh/ecstoolkit/internal/util"
 	"golang.org/x/sync/errgroup"
 )
 
