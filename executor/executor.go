@@ -115,6 +115,8 @@ func (e *Executor) PortForwardSession(ctx context.Context, options *PortForwardS
 }
 
 // ShellSession starts a shell session with the provided options.
+//
+//nomutant:all wiring only; the target ID is built in buildTargetID and every branch returns a call's error.
 func (e *Executor) ShellSession(ctx context.Context, options *ShellSessionOptions) error {
 	targetID, err := buildTargetID(options.ClusterName, options.TaskARN, options.ContainerRuntimeID)
 	if err != nil {
