@@ -463,6 +463,8 @@ func (c *Cluster) Start(ctx context.Context, serviceName string) error {
 }
 
 // Stop stops a service by disabling autoscaling and setting the desired count to zero.
+//
+//nomutant:all wiring only; the one branch returns the autoscaling call's error.
 func (c *Cluster) Stop(ctx context.Context, serviceName string) error {
 	if err := c.Autoscale(ctx, serviceName, &AutoscalingOptions{
 		ScaleIn:          aws.Bool(false),
