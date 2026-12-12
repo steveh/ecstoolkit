@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -44,8 +45,12 @@ type Cluster struct {
 	autoscalingClient *applicationautoscaling.Client
 	clusterName       string
 	region            string
-	accountID         string
 	logger            *slog.Logger
+
+	// identityMu guards partition and accountID, cached from the first successful GetCallerIdentity.
+	identityMu sync.Mutex
+	partition  string
+	accountID  string
 }
 
 // New creates a Cluster for the named ECS cluster with clients built from awsCfg.
@@ -326,9 +331,9 @@ func (c *Cluster) AggregateLogGroupARNs(ctx context.Context, services []ecstypes
 		addAwslogsGroups(logGroupNames, taskDef.TaskDefinition.ContainerDefinitions)
 	}
 
-	accountID, err := c.getAccountID(ctx)
+	partition, accountID, err := c.callerIdentity(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("get account ID: %w", err)
+		return nil, err
 	}
 
 	logGroupARNs := make([]string, 0, len(logGroupNames))
@@ -336,7 +341,7 @@ func (c *Cluster) AggregateLogGroupARNs(ctx context.Context, services []ecstypes
 	for logGroupName := range logGroupNames {
 		c.logger.Debug("Found log group", "logGroupName", logGroupName)
 
-		logGroupARN := fmt.Sprintf("arn:aws:logs:%s:%s:log-group:%s", c.region, accountID, logGroupName)
+		logGroupARN := fmt.Sprintf("arn:%s:logs:%s:%s:log-group:%s", partition, c.region, accountID, logGroupName)
 		logGroupARNs = append(logGroupARNs, logGroupARN)
 	}
 
@@ -377,29 +382,30 @@ func (c *Cluster) SetDesiredCount(ctx context.Context, serviceName string, desir
 	return nil
 }
 
-func (c *Cluster) getAccountID(ctx context.Context) (string, error) {
+// callerIdentity returns the caller's partition and account ID, asking STS on the first call and caching only a successful answer.
+func (c *Cluster) callerIdentity(ctx context.Context) (string, string, error) {
+	c.identityMu.Lock()
+	defer c.identityMu.Unlock()
+
 	if c.accountID != "" {
-		return c.accountID, nil
+		return c.partition, c.accountID, nil
 	}
 
-	if err := c.getCallerIdentity(ctx); err != nil {
-		return "", err
-	}
-
-	return c.accountID, nil
-}
-
-func (c *Cluster) getCallerIdentity(ctx context.Context) error {
 	c.logger.Debug("Getting caller identity")
 
 	res, err := c.stsClient.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 	if err != nil {
-		return fmt.Errorf("get caller identity: %w", err)
+		return "", "", fmt.Errorf("get caller identity: %w", err)
 	}
 
-	c.accountID = *res.Account
+	callerARN, err := arn.Parse(aws.ToString(res.Arn))
+	if err != nil {
+		return "", "", fmt.Errorf("parse caller ARN: %w", err)
+	}
 
-	return nil
+	c.partition, c.accountID = callerARN.Partition, aws.ToString(res.Account)
+
+	return c.partition, c.accountID, nil
 }
 
 // replaceImageTags sets each container's image tag to what replacer returns for it.
