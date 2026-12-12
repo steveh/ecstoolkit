@@ -25,6 +25,8 @@ func TestEscapeFilter(t *testing.T) {
 		wantTerminate bool
 	}{
 		{name: "sends ordinary input", reads: []string{"hello"}, wantSent: "hello"},
+		{name: "sends nothing for an empty read", reads: []string{""}},
+		{name: "sends a held tilde after an empty read", reads: []string{"\n~", "", "x"}, wantSent: "\n~x"},
 		{name: "sends a tilde that does not follow a newline", reads: []string{"a~."}, wantSent: "a~."},
 		{name: "sends a tilde at the start of the session", reads: []string{"~."}, wantSent: "~."},
 		{name: "terminates on ~. after a newline", reads: []string{"\n", "~", "."}, wantSent: "\n", wantTerminate: true},
