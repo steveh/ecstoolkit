@@ -103,3 +103,13 @@ func TestForwardInputTerminatesOnEscape(t *testing.T) {
 		})
 	}
 }
+
+func TestEscapeHelpListsEveryCommand(t *testing.T) {
+	t.Parallel()
+
+	for _, command := range []string{"~?", "~~", "~-", "~."} {
+		assert.Contains(t, escapeHelp, "\r\n  "+command+" - ")
+	}
+
+	assert.True(t, strings.HasSuffix(escapeHelp, "\r\n"))
+}
