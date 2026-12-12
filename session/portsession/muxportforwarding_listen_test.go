@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
@@ -93,4 +94,28 @@ func TestHandleClientConnectionsReturnsAnErrorWhenAConnectionFails(t *testing.T)
 	case <-time.After(5 * time.Second):
 		t.Fatal("handleClientConnections did not return after the connection failed")
 	}
+}
+
+func TestSetupTCPListenerUsesTheConfiguredPort(t *testing.T) {
+	t.Parallel()
+
+	// Find a free port, then release it for setupTCPListener to take.
+	probe, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "localhost:0")
+	require.NoError(t, err)
+
+	port := strconv.Itoa(probe.Addr().(*net.TCPAddr).Port) //nolint:forcetypeassert
+	require.NoError(t, probe.Close())
+
+	p := &MuxPortForwarding{
+		portParameters: PortParameters{LocalPortNumber: port},
+		logger:         log.NewMockLog(),
+	}
+
+	listener, err := p.setupTCPListener(context.Background())
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	require.Equal(t, port, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)) //nolint:forcetypeassert
+	require.Equal(t, port, p.portParameters.LocalPortNumber)
 }
