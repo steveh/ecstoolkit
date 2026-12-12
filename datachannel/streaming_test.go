@@ -223,6 +223,20 @@ func TestCalculateRetransmissionTimeout(t *testing.T) {
 	assert.Equal(t, int64(145), int64(dataChannel.retransmissionTimeout/time.Millisecond))
 }
 
+func TestCalculateRetransmissionTimeoutCarriesVariation(t *testing.T) {
+	t.Parallel()
+
+	dataChannel := getDataChannel(t, &communicatorMocks.IWebSocketChannel{})
+
+	// The first sample sets a variation of 10ms; the second must weigh it by 3/4.
+	dataChannel.calculateRetransmissionTimeout(mockStreamingMessage{})
+	dataChannel.calculateRetransmissionTimeout(mockStreamingMessage{})
+
+	assert.InDelta(t, 16.25, float64(time.Duration(dataChannel.roundTripTimeVariation))/float64(time.Millisecond), 0.001)
+	assert.InDelta(t, 109.375, dataChannel.roundTripTime/float64(time.Millisecond), 0.001)
+	assert.Equal(t, int64(174), int64(dataChannel.retransmissionTimeout/time.Millisecond))
+}
+
 func TestAddDataToOutgoingMessageBuffer(t *testing.T) {
 	t.Parallel()
 
