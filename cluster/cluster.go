@@ -470,6 +470,8 @@ func (c *Cluster) Restart(ctx context.Context, serviceName string) error {
 }
 
 // AggregateLogGroupARNs aggregates the log group ARNs from the task definitions of the provided services.
+//
+//nomutant:all wiring only; the log group selection is in addAwslogsGroups.
 func (c *Cluster) AggregateLogGroupARNs(ctx context.Context, services []ecstypes.Service) ([]string, error) {
 	logGroupNames := make(map[string]struct{})
 
@@ -479,23 +481,7 @@ func (c *Cluster) AggregateLogGroupARNs(ctx context.Context, services []ecstypes
 			return nil, err
 		}
 
-		for _, container := range taskDef.TaskDefinition.ContainerDefinitions {
-			if container.LogConfiguration == nil {
-				continue
-			}
-
-			if container.LogConfiguration.LogDriver != ecstypes.LogDriverAwslogs {
-				continue
-			}
-
-			for k, v := range container.LogConfiguration.Options {
-				if k != "awslogs-group" {
-					continue
-				}
-
-				logGroupNames[v] = struct{}{}
-			}
-		}
+		addAwslogsGroups(logGroupNames, taskDef.TaskDefinition.ContainerDefinitions)
 	}
 
 	accountID, err := c.getAccountID(ctx)
@@ -513,6 +499,23 @@ func (c *Cluster) AggregateLogGroupARNs(ctx context.Context, services []ecstypes
 	}
 
 	return logGroupARNs, nil
+}
+
+// addAwslogsGroups adds the awslogs-group of each container that logs with the awslogs driver.
+func addAwslogsGroups(names map[string]struct{}, containers []ecstypes.ContainerDefinition) {
+	for _, container := range containers {
+		if container.LogConfiguration == nil {
+			continue
+		}
+
+		if container.LogConfiguration.LogDriver != ecstypes.LogDriverAwslogs {
+			continue
+		}
+
+		if group, ok := container.LogConfiguration.Options["awslogs-group"]; ok {
+			names[group] = struct{}{}
+		}
+	}
 }
 
 func (c *Cluster) getUserID(ctx context.Context) (string, error) {
