@@ -6,6 +6,7 @@ import (
 
 	dataChannelMock "github.com/steveh/ecstoolkit/datachannel/mocks"
 	"github.com/steveh/ecstoolkit/message"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -18,9 +19,9 @@ func TestSessionSendFlag(t *testing.T) {
 		t.Parallel()
 
 		dataChannel := &dataChannelMock.IDataChannel{}
-		dataChannel.On("SendFlag", message.TerminateSession).Return(nil).Once()
+		dataChannel.On("SendFlag", mock.Anything, message.TerminateSession).Return(nil).Once()
 
-		require.NoError(t, (&Session{dataChannel: dataChannel}).SendFlag(message.TerminateSession))
+		require.NoError(t, (&Session{dataChannel: dataChannel}).SendFlag(t.Context(), message.TerminateSession))
 		dataChannel.AssertExpectations(t)
 	})
 
@@ -28,8 +29,8 @@ func TestSessionSendFlag(t *testing.T) {
 		t.Parallel()
 
 		dataChannel := &dataChannelMock.IDataChannel{}
-		dataChannel.On("SendFlag", message.TerminateSession).Return(errSendFailed)
+		dataChannel.On("SendFlag", mock.Anything, message.TerminateSession).Return(errSendFailed)
 
-		require.ErrorIs(t, (&Session{dataChannel: dataChannel}).SendFlag(message.TerminateSession), errSendFailed)
+		require.ErrorIs(t, (&Session{dataChannel: dataChannel}).SendFlag(t.Context(), message.TerminateSession), errSendFailed)
 	})
 }

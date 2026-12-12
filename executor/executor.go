@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -18,7 +19,6 @@ import (
 	"github.com/steveh/ecstoolkit/communicator"
 	"github.com/steveh/ecstoolkit/config"
 	"github.com/steveh/ecstoolkit/datachannel"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/session"
 	"github.com/steveh/ecstoolkit/session/portsession"
 	"github.com/steveh/ecstoolkit/session/shellsession"
@@ -60,11 +60,11 @@ type Executor struct {
 	kmsClient *kms.Client
 	ssmClient *ssm.Client
 	signer    *communicator.Signer
-	logger    log.T
+	logger    *slog.Logger
 }
 
 // NewExecutor creates a new Executor instance with the provided AWS clients and logger.
-func NewExecutor(ecsClient *ecs.Client, kmsClient *kms.Client, ssmClient *ssm.Client, logger log.T) *Executor {
+func NewExecutor(ecsClient *ecs.Client, kmsClient *kms.Client, ssmClient *ssm.Client, logger *slog.Logger) *Executor {
 	ssmOptions := ssmClient.Options()
 
 	return &Executor{
@@ -77,7 +77,7 @@ func NewExecutor(ecsClient *ecs.Client, kmsClient *kms.Client, ssmClient *ssm.Cl
 }
 
 // NewFromConfig creates a new Executor instance using the provided AWS configuration and logger.
-func NewFromConfig(cfg aws.Config, logger log.T) *Executor {
+func NewFromConfig(cfg aws.Config, logger *slog.Logger) *Executor {
 	ecsClient := ecs.NewFromConfig(cfg)
 	kmsClient := kms.NewFromConfig(cfg)
 	ssmClient := ssm.NewFromConfig(cfg)
@@ -229,7 +229,7 @@ func (e *Executor) initSession(ctx context.Context, sess *session.Session) error
 // newSessionPlugin returns the plugin for a session type.
 //
 //nolint:ireturn // the plugin type depends on the session type
-func newSessionPlugin(logger log.T, sess session.ISessionSupport, sessionType string) (session.ISessionPlugin, error) {
+func newSessionPlugin(logger *slog.Logger, sess session.ISessionSupport, sessionType string) (session.ISessionPlugin, error) {
 	var (
 		plugin session.ISessionPlugin
 		err    error

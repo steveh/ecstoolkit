@@ -1,6 +1,7 @@
 package datachannel
 
 import (
+	"context"
 	"reflect"
 	"testing"
 
@@ -12,10 +13,10 @@ func TestDeregisterOutputStreamHandler(t *testing.T) {
 	t.Parallel()
 
 	// Separate function literals, so each has its own code pointer.
-	first := func(message.ClientMessage) (bool, error) { return true, nil }
-	second := func(message.ClientMessage) (bool, error) { return false, nil }
-	third := func(message.ClientMessage) (bool, error) { return true, errMock }
-	unregistered := func(message.ClientMessage) (bool, error) { return false, errMock }
+	first := func(context.Context, message.ClientMessage) (bool, error) { return true, nil }
+	second := func(context.Context, message.ClientMessage) (bool, error) { return false, nil }
+	third := func(context.Context, message.ClientMessage) (bool, error) { return true, errMock }
+	unregistered := func(context.Context, message.ClientMessage) (bool, error) { return false, errMock }
 
 	pointers := func(handlers []OutputStreamDataMessageHandler) []uintptr {
 		out := make([]uintptr, 0, len(handlers))

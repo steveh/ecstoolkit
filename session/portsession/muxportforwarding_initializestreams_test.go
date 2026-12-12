@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,9 +17,9 @@ func TestMuxPortForwardingInitializeStreams(t *testing.T) {
 	t.Run("listens on a socket in the temp directory named after the session", func(t *testing.T) {
 		t.Parallel()
 
-		p := &MuxPortForwarding{sessionID: t.Name(), logger: log.NewMockLog()}
+		p := &MuxPortForwarding{sessionID: t.Name(), logger: slog.New(slog.DiscardHandler)}
 
-		require.NoError(t, p.InitializeStreams("3.1.1512.0"))
+		require.NoError(t, p.InitializeStreams(t.Context(), "3.1.1512.0"))
 		t.Cleanup(func() { _ = p.Stop() })
 
 		want, err := getUnixSocketPath(t.Name(), os.TempDir(), "session_manager_plugin_mux.sock")
@@ -43,9 +42,9 @@ func TestMuxPortForwardingInitializeStreams(t *testing.T) {
 
 		var logs bytes.Buffer
 
-		p := &MuxPortForwarding{sessionID: t.Name(), logger: log.NewSlogger(slog.New(slog.NewTextHandler(&logs, nil)))}
+		p := &MuxPortForwarding{sessionID: t.Name(), logger: slog.New(slog.NewTextHandler(&logs, nil))}
 
-		require.ErrorContains(t, p.InitializeStreams("3.1.1512.0"), "initializing streams")
+		require.ErrorContains(t, p.InitializeStreams(t.Context(), "3.1.1512.0"), "initializing streams")
 		assert.NoFileExists(t, socketFile)
 		assert.NotContains(t, logs.String(), "Error cleaning up")
 	})

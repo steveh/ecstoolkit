@@ -2,6 +2,7 @@ package portsession
 
 import (
 	"encoding/json"
+	"log/slog"
 	"testing"
 
 	"github.com/steveh/ecstoolkit/communicator"
@@ -9,7 +10,6 @@ import (
 	"github.com/steveh/ecstoolkit/config"
 	"github.com/steveh/ecstoolkit/datachannel"
 	encryptionmocks "github.com/steveh/ecstoolkit/encryption/mocks"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/steveh/ecstoolkit/session"
 	"github.com/stretchr/testify/require"
@@ -46,7 +46,7 @@ func getSessionMock(t *testing.T, wsChannel communicator.IWebSocketChannel) *ses
 func getSessionMockWithParams(t *testing.T, wsChannel communicator.IWebSocketChannel, properties any, agentVersion string) *session.Session {
 	t.Helper()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockEncryptorBuilder := encryptionmocks.NewMockEncryptorBuilder(nil)
 
 	dataChannel, err := datachannel.NewDataChannel(wsChannel, mockEncryptorBuilder, "clientId", "sessionId", "targetId", mockLogger)

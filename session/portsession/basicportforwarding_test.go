@@ -2,6 +2,7 @@ package portsession
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -10,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -40,7 +40,7 @@ func TestSetSessionHandlers(t *testing.T) {
 		return nil
 	}
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := getMockWsChannel()
 	mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).
@@ -92,7 +92,7 @@ func TestSetSessionHandlers(t *testing.T) {
 func TestStartSessionTCPLocalPortFromDocument(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := getMockWsChannel()
 
@@ -119,7 +119,7 @@ func TestStartSessionTCPLocalPortFromDocument(t *testing.T) {
 func TestStartSessionTCPAcceptFailed(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockWsChannel := getMockWsChannel()
 
 	connErr := errAcceptFailed
@@ -143,7 +143,7 @@ func TestStartSessionTCPAcceptFailed(t *testing.T) {
 func TestStartSessionTCPConnectFailed(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockWsChannel := getMockWsChannel()
 
 	listenerError := ErrConnectionFailed

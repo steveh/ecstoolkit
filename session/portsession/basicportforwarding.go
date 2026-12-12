@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -41,7 +42,7 @@ type BasicPortForwarding struct {
 	sessionID        string
 	portParameters   PortParameters
 	session          session.ISessionSubTypeSupport
-	logger           log.T
+	logger           *slog.Logger
 	buildListener    BuildListenerFunc
 	acceptConnection AcceptConnectionFunc
 	mu               sync.Mutex
@@ -51,7 +52,7 @@ type BasicPortForwarding struct {
 func NewBasicPortForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
-	logger log.T,
+	logger *slog.Logger,
 ) *BasicPortForwarding {
 	return &BasicPortForwarding{
 		portParameters: portParameters,
@@ -91,11 +92,11 @@ func (p *BasicPortForwarding) Stop() error {
 }
 
 // InitializeStreams establishes connection and initializes the stream.
-func (p *BasicPortForwarding) InitializeStreams(_ string) error {
+func (p *BasicPortForwarding) InitializeStreams(ctx context.Context, _ string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
-	if err := p.startLocalConn(); err != nil {
+	if err := p.startLocalConn(ctx); err != nil {
 		return err
 	}
 
@@ -103,7 +104,7 @@ func (p *BasicPortForwarding) InitializeStreams(_ string) error {
 }
 
 // ReadStream reads data from the stream.
-func (p *BasicPortForwarding) ReadStream(_ context.Context) error {
+func (p *BasicPortForwarding) ReadStream(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -115,7 +116,7 @@ func (p *BasicPortForwarding) ReadStream(_ context.Context) error {
 			p.logger.Debug("Reading from port failed", "port", p.portParameters.PortNumber, "error", err)
 
 			// Send DisconnectToPort flag to agent when client tcp connection drops to ensure agent closes tcp connection too with server port
-			if err := p.session.SendFlag(message.DisconnectToPort); err != nil {
+			if err := p.session.SendFlag(ctx, message.DisconnectToPort); err != nil {
 				return fmt.Errorf("sending disconnect flag: %w", err)
 			}
 
@@ -127,9 +128,9 @@ func (p *BasicPortForwarding) ReadStream(_ context.Context) error {
 			continue
 		}
 
-		p.logger.Trace("Received message from stdin", "size", numBytes)
+		p.logger.Log(ctx, log.LevelTrace, "Received message from stdin", "size", numBytes)
 
-		if err := p.session.SendInputDataMessage(message.Output, msg[:numBytes]); err != nil {
+		if err := p.session.SendInputDataMessage(ctx, message.Output, msg[:numBytes]); err != nil {
 			return fmt.Errorf("sending input data message: %w", err)
 		}
 		// Sleep to process more data
@@ -185,7 +186,7 @@ func (p *BasicPortForwarding) terminate(ctx context.Context) error {
 		return nil
 	}
 
-	if err := p.session.SendFlag(message.TerminateSession); err != nil {
+	if err := p.session.SendFlag(ctx, message.TerminateSession); err != nil {
 		return fmt.Errorf("sending terminate session flag: %w", err)
 	}
 
@@ -199,7 +200,7 @@ func (p *BasicPortForwarding) terminate(ctx context.Context) error {
 }
 
 // startLocalConn establishes a new local connection to forward remote server packets to.
-func (p *BasicPortForwarding) startLocalConn() error {
+func (p *BasicPortForwarding) startLocalConn(ctx context.Context) error {
 	// When localPortNumber is not specified, set port number to 0 to let net.conn choose an open port at random
 	localPortNumber := p.portParameters.LocalPortNumber
 	if p.portParameters.LocalPortNumber == "" {
@@ -216,7 +217,7 @@ func (p *BasicPortForwarding) startLocalConn() error {
 		return fmt.Errorf("accepting connection: %w", err)
 	}
 
-	p.logger.Trace("Connection accepted", "sessionID", p.sessionID)
+	p.logger.Log(ctx, log.LevelTrace, "Connection accepted", "sessionID", p.sessionID)
 
 	p.listener = listener
 	p.stream = tcpConn

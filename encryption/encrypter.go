@@ -8,9 +8,9 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"log/slog"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms"
-	"github.com/steveh/ecstoolkit/log"
 )
 
 const (
@@ -35,7 +35,7 @@ type Context map[string]string
 // Encrypter implements the IEncrypter interface using AWS KMS for key management.
 type Encrypter struct {
 	KMSService *kms.Client
-	logger     log.T
+	logger     *slog.Logger
 
 	kmsKeyID      string
 	cipherTextKey []byte
@@ -44,7 +44,7 @@ type Encrypter struct {
 }
 
 // NewEncrypter creates a new Encrypter instance with the given KMS key and encryption context.
-func NewEncrypter(ctx context.Context, logger log.T, kmsKeyID string, encryptionContext Context, kmsService *kms.Client) (*Encrypter, error) {
+func NewEncrypter(ctx context.Context, logger *slog.Logger, kmsKeyID string, encryptionContext Context, kmsService *kms.Client) (*Encrypter, error) {
 	e := Encrypter{
 		kmsKeyID:   kmsKeyID,
 		KMSService: kmsService,

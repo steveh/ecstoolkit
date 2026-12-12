@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,7 +34,7 @@ func TestWithRestoreError(t *testing.T) {
 
 			var buf bytes.Buffer
 
-			s := &ShellSession{logger: log.NewSlogger(slog.New(slog.NewTextHandler(&buf, nil)))}
+			s := &ShellSession{logger: slog.New(slog.NewTextHandler(&buf, nil))}
 
 			err := s.withRestoreError(tc.err, tc.restoreErr)
 

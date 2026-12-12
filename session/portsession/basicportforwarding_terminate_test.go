@@ -3,10 +3,10 @@ package portsession
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,7 +75,7 @@ func TestBasicPortForwardingTerminate(t *testing.T) {
 
 			sess := &recordingSession{agentVersion: tc.agentVersion, flagErr: tc.flagErr, terminateErr: tc.terminateErr}
 			stream := &closeRecorder{closeErr: tc.closeErr}
-			p := &BasicPortForwarding{stream: stream, session: sess, logger: log.NewMockLog()}
+			p := &BasicPortForwarding{stream: stream, session: sess, logger: slog.New(slog.DiscardHandler)}
 
 			err := p.terminate(context.Background())
 

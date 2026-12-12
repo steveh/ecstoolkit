@@ -3,13 +3,13 @@ package communicator
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +72,7 @@ func TestOpenSignsTheDial(t *testing.T) {
 			u.Scheme = "ws"
 			u.RawQuery = tc.query
 
-			channel, err := NewWebSocketChannel(u.String(), defaultChannelToken, tc.signer, log.NewMockLog())
+			channel, err := NewWebSocketChannel(u.String(), defaultChannelToken, tc.signer, slog.New(slog.DiscardHandler))
 			require.NoError(t, err)
 
 			if tc.wantErr != nil {

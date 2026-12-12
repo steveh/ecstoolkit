@@ -3,10 +3,10 @@ package datachannel
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/steveh/ecstoolkit/encryption"
-	"github.com/steveh/ecstoolkit/log"
 )
 
 // EncryptorBuilder is a function that builds an encryption object.
@@ -16,12 +16,12 @@ type EncryptorBuilder interface {
 
 // KMSEncryptorBuilder builds encryption objects using AWS KMS.
 type KMSEncryptorBuilder struct {
-	logger    log.T
+	logger    *slog.Logger
 	kmsClient *kms.Client
 }
 
 // NewKMSEncryptorBuilder creates a new KMSEncryptorBuilder with the provided KMS client and logger.
-func NewKMSEncryptorBuilder(kmsClient *kms.Client, logger log.T) (*KMSEncryptorBuilder, error) {
+func NewKMSEncryptorBuilder(kmsClient *kms.Client, logger *slog.Logger) (*KMSEncryptorBuilder, error) {
 	return &KMSEncryptorBuilder{
 		logger:    logger.With("subsystem", "KMSEncryptorBuilder"),
 		kmsClient: kmsClient,

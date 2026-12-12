@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -17,7 +18,6 @@ import (
 	"github.com/steveh/ecstoolkit/encryption"
 	"github.com/steveh/ecstoolkit/encryption/mocks"
 	"github.com/steveh/ecstoolkit/jsonutil"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/steveh/ecstoolkit/version"
 	"github.com/stretchr/testify/assert"
@@ -58,7 +58,7 @@ const (
 func TestNewDataChannel(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := &communicatorMocks.IWebSocketChannel{}
 	mockEncryptorBuilder := mocks.NewMockEncryptorBuilder(nil)
@@ -173,7 +173,7 @@ func TestSendInputDataMessage(t *testing.T) {
 
 	mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(nil)
 
-	err := dataChannel.SendInputDataMessage(message.Output, mockPayload())
+	err := dataChannel.SendInputDataMessage(t.Context(), message.Output, mockPayload())
 	require.NoError(t, err, "Error sending input data message")
 
 	assert.Equal(t, streamDataSequenceNumber+1, dataChannel.streamDataSequenceNumber.Load())
@@ -400,7 +400,7 @@ func TestDataChannelIncomingMessageHandlerForExpectedInputStreamDataMessage(t *t
 		return nil
 	})
 
-	var handler OutputStreamDataMessageHandler = func(_ message.ClientMessage) (bool, error) {
+	var handler OutputStreamDataMessageHandler = func(_ context.Context, _ message.ClientMessage) (bool, error) {
 		return true, nil
 	}
 
@@ -563,7 +563,7 @@ func TestDataChannelIncomingMessageHandlerForPausePublicationessage(t *testing.T
 		}
 	}
 
-	var handler OutputStreamDataMessageHandler = func(_ message.ClientMessage) (bool, error) {
+	var handler OutputStreamDataMessageHandler = func(_ context.Context, _ message.ClientMessage) (bool, error) {
 		return true, nil
 	}
 
@@ -674,7 +674,7 @@ func TestHandleOutputMessageForDefaultTypeWithError(t *testing.T) {
 		uint32(message.Output), mockPayload())
 	rawMessage := []byte("rawMessage")
 
-	var handler OutputStreamDataMessageHandler = func(_ message.ClientMessage) (bool, error) {
+	var handler OutputStreamDataMessageHandler = func(_ context.Context, _ message.ClientMessage) (bool, error) {
 		return true, errMock
 	}
 
@@ -732,7 +732,7 @@ func TestProcessOutputMessageWithHandlers(t *testing.T) {
 
 	dataChannel := getDataChannel(t, mockWsChannel)
 
-	var handler OutputStreamDataMessageHandler = func(_ message.ClientMessage) (bool, error) {
+	var handler OutputStreamDataMessageHandler = func(_ context.Context, _ message.ClientMessage) (bool, error) {
 		return true, errMock
 	}
 
@@ -746,7 +746,7 @@ func TestProcessOutputMessageWithHandlers(t *testing.T) {
 	clientMessage := getClientMessage(0, message.OutputStreamMessage,
 		uint32(message.HandshakeCompletePayloadType), handshakeRequestBytes)
 
-	isHandlerReady, err := dataChannel.processOutputMessageWithHandlers(clientMessage)
+	isHandlerReady, err := dataChannel.processOutputMessageWithHandlers(t.Context(), clientMessage)
 	require.Error(t, err)
 	assert.True(t, isHandlerReady)
 }
@@ -786,7 +786,7 @@ func TestProcessSessionTypeHandshakeActionForNonInteractiveCommands(t *testing.T
 func TestProcessFirstMessageOutputMessageFirst(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := &communicatorMocks.IWebSocketChannel{}
 
@@ -800,7 +800,7 @@ func TestProcessFirstMessageOutputMessageFirst(t *testing.T) {
 	dataChannel, err := NewDataChannel(mockWsChannel, mockEncryptorBuilder, clientID, sessionID, instanceID, mockLogger)
 	require.NoError(t, err)
 
-	_, err = dataChannel.firstMessageHandler(outputMessage)
+	_, err = dataChannel.firstMessageHandler(t.Context(), outputMessage)
 	if err != nil {
 		t.Errorf("Failed to process first message: %v", err)
 	}
@@ -812,7 +812,7 @@ func TestProcessFirstMessageOutputMessageFirst(t *testing.T) {
 func TestOpenWithRetryWithError(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := &communicatorMocks.IWebSocketChannel{}
 
@@ -879,7 +879,7 @@ func buildHandshakeRequest(t *testing.T) message.HandshakeRequestPayload {
 func getDataChannel(t *testing.T, mockWsChannel *communicatorMocks.IWebSocketChannel) *DataChannel {
 	t.Helper()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockEncryptorBuilder := mocks.NewMockEncryptorBuilder(nil)
 

@@ -1,6 +1,8 @@
 package session
 
 import (
+	"context"
+
 	"github.com/steveh/ecstoolkit/datachannel"
 	"github.com/steveh/ecstoolkit/message"
 )
@@ -14,6 +16,6 @@ type ISessionTypeSupport interface {
 	RegisterIncomingMessageHandler(handler datachannel.IncomingMessageHandler)
 	RegisterStopHandler(handler datachannel.StopHandler)
 	DisplayMessage(message message.ClientMessage)
-	SendInputDataMessage(payloadType message.PayloadType, inputData []byte) error
+	SendInputDataMessage(ctx context.Context, payloadType message.PayloadType, inputData []byte) error
 	Close() error
 }

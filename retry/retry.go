@@ -2,15 +2,14 @@
 package retry
 
 import (
+	"log/slog"
 	"time"
-
-	"github.com/steveh/ecstoolkit/log"
 )
 
 const sleepConstant = 2
 
 // Retry implements back off retry strategy for reconnect web socket connection.
-func Retry(logger log.T, attempts int, sleep time.Duration, fn func() error) error {
+func Retry(logger *slog.Logger, attempts int, sleep time.Duration, fn func() error) error {
 	logger.Debug("Retrying connection to channel")
 
 	var lastErr error

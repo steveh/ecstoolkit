@@ -31,7 +31,7 @@ func TestSendInputDataMessageWithEncryption(t *testing.T) {
 			Run(func(args mock.Arguments) { sent, _ = args.Get(0).([]byte) }).
 			Return(nil)
 
-		err := dataChannel.SendInputDataMessage(message.Output, mockPayload())
+		err := dataChannel.SendInputDataMessage(t.Context(), message.Output, mockPayload())
 		require.NoError(t, err)
 
 		var got message.ClientMessage
@@ -50,7 +50,7 @@ func TestSendInputDataMessageWithEncryption(t *testing.T) {
 		dataChannel.encryption = encrypter
 		dataChannel.encryptionEnabled = true
 
-		err := dataChannel.SendInputDataMessage(message.Output, mockPayload())
+		err := dataChannel.SendInputDataMessage(t.Context(), message.Output, mockPayload())
 
 		require.ErrorIs(t, err, errMock)
 		mockWsChannel.AssertNotCalled(t, "SendMessage", mock.Anything, mock.Anything)

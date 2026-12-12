@@ -28,8 +28,8 @@ type TimeoutHandler func(ctx context.Context) error
 type IDataChannel interface {
 	Open(ctx context.Context, refreshTokenHandler RefreshTokenHandler, timeoutHandler TimeoutHandler) (string, error)
 	Close() error
-	SendFlag(flagType message.PayloadTypeFlag) error
-	SendInputDataMessage(payloadType message.PayloadType, inputData []byte) error
+	SendFlag(ctx context.Context, flagType message.PayloadTypeFlag) error
+	SendInputDataMessage(ctx context.Context, payloadType message.PayloadType, inputData []byte) error
 	SendMessage(input []byte, inputType int) error
 	GetSessionProperties() any
 	GetAgentVersion() string

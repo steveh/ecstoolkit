@@ -4,11 +4,11 @@ package session
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/steveh/ecstoolkit/datachannel"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/steveh/ecstoolkit/session/sessionutil"
 )
@@ -18,14 +18,14 @@ type Session struct {
 	ssmClient   *ssm.Client
 	dataChannel datachannel.IDataChannel
 	displayMode sessionutil.DisplayMode
-	logger      log.T
+	logger      *slog.Logger
 	sessionID   string
 }
 
 var _ ISession = (*Session)(nil)
 
 // NewSession creates a new session instance with the provided parameters.
-func NewSession(ssmClient *ssm.Client, dataChannel datachannel.IDataChannel, sessionID string, logger log.T) (*Session, error) {
+func NewSession(ssmClient *ssm.Client, dataChannel datachannel.IDataChannel, sessionID string, logger *slog.Logger) (*Session, error) {
 	session := &Session{
 		dataChannel: dataChannel,
 		sessionID:   sessionID,
@@ -82,8 +82,8 @@ func (s *Session) GetTargetID() string {
 }
 
 // SendFlag sends a flag message through the data channel.
-func (s *Session) SendFlag(flagType message.PayloadTypeFlag) error {
-	if err := s.dataChannel.SendFlag(flagType); err != nil {
+func (s *Session) SendFlag(ctx context.Context, flagType message.PayloadTypeFlag) error {
+	if err := s.dataChannel.SendFlag(ctx, flagType); err != nil {
 		return fmt.Errorf("sending flag: %w", err)
 	}
 
@@ -91,8 +91,8 @@ func (s *Session) SendFlag(flagType message.PayloadTypeFlag) error {
 }
 
 // SendInputDataMessage sends input data messages through the data channel.
-func (s *Session) SendInputDataMessage(payloadType message.PayloadType, inputData []byte) error {
-	if err := s.dataChannel.SendInputDataMessage(payloadType, inputData); err != nil {
+func (s *Session) SendInputDataMessage(ctx context.Context, payloadType message.PayloadType, inputData []byte) error {
+	if err := s.dataChannel.SendInputDataMessage(ctx, payloadType, inputData); err != nil {
 		return fmt.Errorf("sending input data message: %w", err)
 	}
 

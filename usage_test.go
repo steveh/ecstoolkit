@@ -11,7 +11,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/steveh/ecstoolkit/cluster"
 	"github.com/steveh/ecstoolkit/executor"
-	"github.com/steveh/ecstoolkit/log"
 )
 
 //nolint:testableexamples // needs AWS credentials, so it has no Output to check
@@ -24,7 +23,7 @@ func Example_withoutClusterWrapper() {
 	kmsClient := kms.NewFromConfig(cfg)
 	ssmClient := ssm.NewFromConfig(cfg)
 
-	exec := executor.NewExecutor(ecsClient, kmsClient, ssmClient, log.NewSlogger(logger))
+	exec := executor.NewExecutor(ecsClient, kmsClient, ssmClient, logger)
 
 	clusterName := "mycluster"
 	taskARN := "arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef"
@@ -47,7 +46,7 @@ func Example_attachShellSession() {
 	logger := slog.Default()
 	cfg, _ := config.LoadDefaultConfig(ctx)
 
-	clus := cluster.NewCluster(cfg, "mycluster", log.NewSlogger(logger))
+	clus := cluster.NewCluster(cfg, "mycluster", logger)
 	taskARN, _ := arn.Parse("arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef")
 	containerName := "mycontainer"
 	shellCmd := []string{"bash"}
@@ -61,7 +60,7 @@ func Example_attachPortForwardingSession() {
 	logger := slog.Default()
 	cfg, _ := config.LoadDefaultConfig(ctx)
 
-	clus := cluster.NewCluster(cfg, "mycluster", log.NewSlogger(logger))
+	clus := cluster.NewCluster(cfg, "mycluster", logger)
 	taskARN, _ := arn.Parse("arn:aws:ecs:us-east-1:123456789012:task/mycluster/1234567890abcdef")
 	containerName := "mycontainer"
 

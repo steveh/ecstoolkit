@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/steveh/ecstoolkit/jsonutil"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -34,7 +34,7 @@ func TestInitializePortSession(t *testing.T) {
 		return
 	}
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := getMockWsChannel()
 
@@ -58,7 +58,7 @@ func TestInitializePortSessionForPortForwardingWithOldAgent(t *testing.T) {
 		return
 	}
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := getMockWsChannel()
 
@@ -82,7 +82,7 @@ func TestInitializePortSessionForPortForwarding(t *testing.T) {
 		return
 	}
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	mockWsChannel := getMockWsChannel()
 
@@ -136,7 +136,7 @@ func TestStartSessionWithClosedWsConn(t *testing.T) {
 		return nil
 	})
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	sess := getSessionMock(t, mockWsChannel)
 	portSession := PortSession{
@@ -205,7 +205,7 @@ func TestProcessStreamMessagePayload(t *testing.T) {
 	var payload []byte
 
 	mockWsChannel := getMockWsChannel()
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	outputMessage := getMockOutputMessage()
 
 	session := getSessionMock(t, mockWsChannel)
@@ -220,7 +220,7 @@ func TestProcessStreamMessagePayload(t *testing.T) {
 
 		t.Log("Calling ProcessStreamMessagePayload")
 
-		isReady, err := portSession.ProcessStreamMessagePayload(outputMessage)
+		isReady, err := portSession.ProcessStreamMessagePayload(t.Context(), outputMessage)
 		if err != nil {
 			errChan <- fmt.Errorf("failed to process stream message payload: %w", err)
 

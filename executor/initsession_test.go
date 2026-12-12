@@ -3,12 +3,12 @@ package executor
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/steveh/ecstoolkit/config"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +32,7 @@ func TestNewSessionPlugin(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			e := &Executor{logger: log.NewMockLog()}
+			e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
 			sess, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), aws.String("token"))
 			require.NoError(t, err)

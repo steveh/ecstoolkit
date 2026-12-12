@@ -3,19 +3,19 @@ package sessionutil
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 )
 
 // DisplayMode represents a display mode for Unix-like systems.
 type DisplayMode struct {
-	logger log.T
+	logger *slog.Logger
 }
 
 // NewDisplayMode creates and initializes a new DisplayMode instance.
-func NewDisplayMode(logger log.T) DisplayMode {
+func NewDisplayMode(logger *slog.Logger) DisplayMode {
 	displayMode := DisplayMode{
 		logger: logger.With("subsystem", "DisplayMode"),
 	}

@@ -36,7 +36,7 @@ func TestHandleHandshakeCompleteOutputMessage(t *testing.T) {
 
 			clientMessage := getClientMessage(0, message.OutputStreamMessage, uint32(message.HandshakeCompletePayloadType), []byte(tc.payload))
 
-			err := dataChannel.handleHandshakeCompleteOutputMessage(clientMessage)
+			err := dataChannel.handleHandshakeCompleteOutputMessage(t.Context(), clientMessage)
 
 			if tc.wantErr {
 				require.Error(t, err)

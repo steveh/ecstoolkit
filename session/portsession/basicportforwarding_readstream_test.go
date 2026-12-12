@@ -3,11 +3,11 @@ package portsession
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"sync"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +31,7 @@ type recordingSession struct {
 	terminated   int
 }
 
-func (s *recordingSession) SendFlag(flag message.PayloadTypeFlag) error {
+func (s *recordingSession) SendFlag(_ context.Context, flag message.PayloadTypeFlag) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -40,7 +40,7 @@ func (s *recordingSession) SendFlag(flag message.PayloadTypeFlag) error {
 	return s.flagErr
 }
 
-func (s *recordingSession) SendInputDataMessage(_ message.PayloadType, data []byte) error {
+func (s *recordingSession) SendInputDataMessage(_ context.Context, _ message.PayloadType, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -117,7 +117,7 @@ func TestBasicPortForwardingReadStream(t *testing.T) {
 			p := &BasicPortForwarding{
 				stream:  connWithData(t, "hello"),
 				session: sess,
-				logger:  log.NewMockLog(),
+				logger:  slog.New(slog.DiscardHandler),
 				acceptConnection: func(_ net.Listener) (net.Conn, error) {
 					accepts++
 					if accepts == 1 {

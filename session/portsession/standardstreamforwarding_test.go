@@ -3,11 +3,11 @@ package portsession
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -57,7 +57,7 @@ func TestStartSessionForStandardStreamForwarding(t *testing.T) {
 		return nil
 	})
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	sess := getSessionMock(t, mockWsChannel)
 	portSession := PortSession{

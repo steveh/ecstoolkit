@@ -48,7 +48,7 @@ func TestHandleEncryptionChallengeRequestOutputMessage(t *testing.T) {
 			return nil
 		})
 
-		require.NoError(t, dataChannel.handleEncryptionChallengeRequestOutputMessage(challengeMessage(t, []byte("from agent"))))
+		require.NoError(t, dataChannel.handleEncryptionChallengeRequestOutputMessage(t.Context(), challengeMessage(t, []byte("from agent"))))
 		assert.Equal(t, []string{message.AcknowledgeMessage, message.InputStreamMessage}, sentTypes)
 	})
 
@@ -63,7 +63,7 @@ func TestHandleEncryptionChallengeRequestOutputMessage(t *testing.T) {
 
 		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(errMock)
 
-		err := dataChannel.handleEncryptionChallengeRequestOutputMessage(challengeMessage(t, []byte("from agent")))
+		err := dataChannel.handleEncryptionChallengeRequestOutputMessage(t.Context(), challengeMessage(t, []byte("from agent")))
 
 		require.ErrorIs(t, err, errMock)
 		encrypter.AssertNotCalled(t, "Decrypt", mock.Anything)
@@ -81,7 +81,7 @@ func TestHandleEncryptionChallengeRequestOutputMessage(t *testing.T) {
 
 		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(nil)
 
-		err := dataChannel.handleEncryptionChallengeRequestOutputMessage(challengeMessage(t, []byte("from agent")))
+		err := dataChannel.handleEncryptionChallengeRequestOutputMessage(t.Context(), challengeMessage(t, []byte("from agent")))
 
 		require.ErrorIs(t, err, errMock)
 		require.ErrorContains(t, err, "handling encryption challenge request output message")
@@ -108,7 +108,7 @@ func TestHandleEncryptionChallengeRequest(t *testing.T) {
 			return sent.DeserializeClientMessage(data)
 		})
 
-		require.NoError(t, dataChannel.handleEncryptionChallengeRequest(challengeMessage(t, []byte("from agent"))))
+		require.NoError(t, dataChannel.handleEncryptionChallengeRequest(t.Context(), challengeMessage(t, []byte("from agent"))))
 
 		var resp message.EncryptionChallengeResponse
 		require.NoError(t, json.Unmarshal(sent.Payload, &resp))
@@ -129,7 +129,7 @@ func TestHandleEncryptionChallengeRequest(t *testing.T) {
 
 		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(errMock)
 
-		require.ErrorIs(t, dataChannel.handleEncryptionChallengeRequest(challengeMessage(t, []byte("from agent"))), errMock)
+		require.ErrorIs(t, dataChannel.handleEncryptionChallengeRequest(t.Context(), challengeMessage(t, []byte("from agent"))), errMock)
 	})
 
 	t.Run("reports a payload that is not a challenge", func(t *testing.T) {
@@ -138,7 +138,7 @@ func TestHandleEncryptionChallengeRequest(t *testing.T) {
 		dataChannel := getDataChannel(t, &communicatorMocks.IWebSocketChannel{})
 		msg := getClientMessage(0, message.OutputStreamMessage, uint32(message.EncChallengeRequest), []byte("not json"))
 
-		require.ErrorContains(t, dataChannel.handleEncryptionChallengeRequest(msg), "could not deserialize")
+		require.ErrorContains(t, dataChannel.handleEncryptionChallengeRequest(t.Context(), msg), "could not deserialize")
 	})
 
 	t.Run("reports a decrypt failure", func(t *testing.T) {
@@ -150,7 +150,7 @@ func TestHandleEncryptionChallengeRequest(t *testing.T) {
 		encrypter.On("Decrypt", mock.Anything).Return(nil, errMock)
 		dataChannel.encryption = encrypter
 
-		err := dataChannel.handleEncryptionChallengeRequest(challengeMessage(t, []byte("from agent")))
+		err := dataChannel.handleEncryptionChallengeRequest(t.Context(), challengeMessage(t, []byte("from agent")))
 
 		require.ErrorIs(t, err, errMock)
 		require.ErrorContains(t, err, "decrypting challenge")
@@ -166,7 +166,7 @@ func TestHandleEncryptionChallengeRequest(t *testing.T) {
 		encrypter.On("Encrypt", mock.Anything).Return(nil, errMock)
 		dataChannel.encryption = encrypter
 
-		err := dataChannel.handleEncryptionChallengeRequest(challengeMessage(t, []byte("from agent")))
+		err := dataChannel.handleEncryptionChallengeRequest(t.Context(), challengeMessage(t, []byte("from agent")))
 
 		require.ErrorIs(t, err, errMock)
 		require.ErrorContains(t, err, "encrypting challenge")

@@ -1,11 +1,11 @@
 package portsession
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,9 +28,9 @@ func TestMuxPortForwardingTerminate(t *testing.T) {
 
 		sess := &recordingSession{}
 		socketFile := newSocketFile(t)
-		p := &MuxPortForwarding{session: sess, socketFile: socketFile, logger: log.NewMockLog()}
+		p := &MuxPortForwarding{session: sess, socketFile: socketFile, logger: slog.New(slog.DiscardHandler)}
 
-		require.NoError(t, p.terminate())
+		require.NoError(t, p.terminate(t.Context()))
 		assert.Equal(t, []message.PayloadTypeFlag{message.TerminateSession}, sess.flags)
 		assert.NoFileExists(t, socketFile)
 	})
@@ -40,9 +40,9 @@ func TestMuxPortForwardingTerminate(t *testing.T) {
 
 		sess := &recordingSession{flagErr: errFlagFailed}
 		socketFile := newSocketFile(t)
-		p := &MuxPortForwarding{session: sess, socketFile: socketFile, logger: log.NewMockLog()}
+		p := &MuxPortForwarding{session: sess, socketFile: socketFile, logger: slog.New(slog.DiscardHandler)}
 
-		require.ErrorIs(t, p.terminate(), errFlagFailed)
+		require.ErrorIs(t, p.terminate(t.Context()), errFlagFailed)
 		assert.FileExists(t, socketFile)
 	})
 
@@ -53,8 +53,8 @@ func TestMuxPortForwardingTerminate(t *testing.T) {
 		socketFile := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(socketFile, "keep"), nil, 0o600))
 
-		p := &MuxPortForwarding{session: &recordingSession{}, socketFile: socketFile, logger: log.NewMockLog()}
+		p := &MuxPortForwarding{session: &recordingSession{}, socketFile: socketFile, logger: slog.New(slog.DiscardHandler)}
 
-		require.ErrorContains(t, p.terminate(), "stopping session")
+		require.ErrorContains(t, p.terminate(t.Context()), "stopping session")
 	})
 }

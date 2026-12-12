@@ -3,11 +3,11 @@ package portsession
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/require"
 )
 
@@ -38,7 +38,7 @@ func TestMuxPortForwardingReadStreamEnds(t *testing.T) {
 			p := &MuxPortForwarding{
 				portParameters: PortParameters{LocalConnectionType: "tcp"},
 				mgsConn:        &MgsConn{conn: failingConn{err: tc.readErr}},
-				logger:         log.NewMockLog(),
+				logger:         slog.New(slog.DiscardHandler),
 			}
 
 			done := make(chan error, 1)

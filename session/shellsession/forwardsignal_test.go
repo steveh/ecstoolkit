@@ -1,6 +1,7 @@
 package shellsession
 
 import (
+	"context"
 	"syscall"
 	"testing"
 
@@ -18,7 +19,7 @@ type sendRecorder struct {
 	sendErr error
 }
 
-func (r *sendRecorder) SendInputDataMessage(_ message.PayloadType, data []byte) error {
+func (r *sendRecorder) SendInputDataMessage(_ context.Context, _ message.PayloadType, data []byte) error {
 	// Copy, because callers reuse their buffer for the next read.
 	r.sent = append(r.sent, append([]byte(nil), data...))
 
@@ -47,7 +48,7 @@ func TestForwardSignal(t *testing.T) {
 			rec := &sendRecorder{sendErr: tc.sendErr}
 			s := &ShellSession{session: rec}
 
-			err := s.forwardSignal(tc.sig)
+			err := s.forwardSignal(t.Context(), tc.sig)
 
 			require.ErrorIs(t, err, tc.wantErr)
 			assert.Equal(t, tc.wantSent, rec.sent)

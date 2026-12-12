@@ -1,9 +1,9 @@
 package shellsession
 
 import (
+	"log/slog"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -70,13 +70,13 @@ func TestSendSizeIfChanged(t *testing.T) {
 			s := &ShellSession{
 				session:  rec,
 				SizeData: tc.last,
-				logger:   log.NewMockLog(),
+				logger:   slog.New(slog.DiscardHandler),
 				terminalSizer: func(_ int) (int, int, error) {
 					return tc.width, tc.height, tc.sizeErr
 				},
 			}
 
-			err := s.sendSizeIfChanged()
+			err := s.sendSizeIfChanged(t.Context())
 
 			require.ErrorIs(t, err, tc.wantErr)
 

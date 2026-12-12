@@ -1,10 +1,10 @@
 package cluster
 
 import (
+	"log/slog"
 	"math"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/util"
 	"github.com/stretchr/testify/require"
 )
@@ -13,7 +13,7 @@ func TestScaleRejectsASizeAboveTheInt32Range(t *testing.T) {
 	t.Parallel()
 
 	// No AWS clients: the size is rejected before any call.
-	c := &Cluster{logger: log.NewMockLog()}
+	c := &Cluster{logger: slog.New(slog.DiscardHandler)}
 
 	err := c.Scale(t.Context(), "web", &ScaleOptions{Size: math.MaxInt32 + 1})
 

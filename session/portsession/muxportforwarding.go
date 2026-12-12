@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -46,14 +47,14 @@ type MuxPortForwarding struct {
 	session        session.ISessionSubTypeSupport
 	muxClient      *MuxClient
 	mgsConn        *MgsConn
-	logger         log.T
+	logger         *slog.Logger
 }
 
 // NewMuxPortForwarding creates a new MuxPortForwarding instance.
 func NewMuxPortForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
-	logger log.T,
+	logger *slog.Logger,
 ) *MuxPortForwarding {
 	return &MuxPortForwarding{
 		portParameters: portParameters,
@@ -133,7 +134,7 @@ func (p *MuxPortForwarding) Stop() error {
 }
 
 // InitializeStreams initializes i/o streams.
-func (p *MuxPortForwarding) InitializeStreams(agentVersion string) error {
+func (p *MuxPortForwarding) InitializeStreams(ctx context.Context, agentVersion string) error {
 	socketFile, err := getUnixSocketPath(p.sessionID, os.TempDir(), "session_manager_plugin_mux.sock")
 	if err != nil {
 		return fmt.Errorf("getting unix socket path: %w", err)
@@ -214,14 +215,14 @@ func (p *MuxPortForwarding) HandleControlSignals(ctx context.Context) error {
 		case <-signals:
 			p.logger.Debug("Terminate signal received, exiting.")
 
-			return p.terminate()
+			return p.terminate(ctx)
 		}
 	}
 }
 
 // terminate sends the terminate flag to the agent and stops the session.
-func (p *MuxPortForwarding) terminate() error {
-	if err := p.session.SendFlag(message.TerminateSession); err != nil {
+func (p *MuxPortForwarding) terminate(ctx context.Context) error {
+	if err := p.session.SendFlag(ctx, message.TerminateSession); err != nil {
 		return fmt.Errorf("sending TerminateSession flag: %w", err)
 	}
 
@@ -289,7 +290,7 @@ func (p *MuxPortForwarding) initialize(agentVersion string) error {
 }
 
 // smuxConfig returns the smux client config for an agent version.
-func smuxConfig(agentVersion string, logger log.T) *smux.Config {
+func smuxConfig(agentVersion string, logger *slog.Logger) *smux.Config {
 	cfg := smux.DefaultConfig()
 
 	disableKeepalive, err := version.DoesAgentSupportDisableSmuxKeepAlive(agentVersion)
@@ -325,9 +326,9 @@ func (p *MuxPortForwarding) transferDataToServer(ctx context.Context) error {
 				return fmt.Errorf("reading from MGS connection: %w", err)
 			}
 
-			p.logger.Trace("Received message from mux client", "size", numBytes)
+			p.logger.Log(ctx, log.LevelTrace, "Received message from mux client", "size", numBytes)
 
-			if err = p.session.SendInputDataMessage(message.Output, msg[:numBytes]); err != nil {
+			if err = p.session.SendInputDataMessage(ctx, message.Output, msg[:numBytes]); err != nil {
 				return fmt.Errorf("sending input data message: %w", err)
 			}
 
@@ -455,14 +456,14 @@ func (p *MuxPortForwarding) serve(ctx context.Context, listener net.Listener, ca
 }
 
 func (p *MuxPortForwarding) acceptConnection(ctx context.Context, conn net.Conn) error {
-	p.logger.Trace("Connection accepted", "remoteAddr", conn.RemoteAddr(), "sessionID", p.sessionID)
+	p.logger.Log(ctx, log.LevelTrace, "Connection accepted", "remoteAddr", conn.RemoteAddr(), "sessionID", p.sessionID)
 
 	stream, err := p.muxClient.session.OpenStream()
 	if err != nil {
 		return fmt.Errorf("opening stream: %w", err)
 	}
 
-	p.logger.Trace("Client stream opened", "streamId", stream.ID())
+	p.logger.Log(ctx, log.LevelTrace, "Client stream opened", "streamId", stream.ID())
 
 	return handleDataTransfer(ctx, stream, conn)
 }

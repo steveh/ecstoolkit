@@ -2,10 +2,10 @@ package session
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	dataChannelMock "github.com/steveh/ecstoolkit/datachannel/mocks"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -27,7 +27,7 @@ func getMockDataChannel() *dataChannelMock.IDataChannel {
 func TestOpenDataChannel(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := getMockDataChannel()
 
 	sessionMock := &Session{
@@ -44,7 +44,7 @@ func TestOpenDataChannel(t *testing.T) {
 func TestOpenDataChannelWithError(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := getMockDataChannel()
 
 	sessionMock := &Session{

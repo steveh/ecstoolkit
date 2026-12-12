@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -85,7 +85,7 @@ func TestForwardInputTerminatesOnEscape(t *testing.T) {
 			rec := &sendRecorder{ISessionTypeSupport: closeRecorder{}}
 			s := &ShellSession{
 				session:  rec,
-				logger:   log.NewMockLog(),
+				logger:   slog.New(slog.DiscardHandler),
 				shutdown: func() { shutdown = true },
 				terminate: func(context.Context) error {
 					terminated = true

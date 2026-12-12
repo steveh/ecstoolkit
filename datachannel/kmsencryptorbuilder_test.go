@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,7 +61,7 @@ func TestKMSEncryptorBuilderBuild(t *testing.T) {
 
 		var gotContext map[string]string
 
-		builder, err := NewKMSEncryptorBuilder(newKMSServer(t, http.StatusOK, &gotContext), log.NewMockLog())
+		builder, err := NewKMSEncryptorBuilder(newKMSServer(t, http.StatusOK, &gotContext), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 
 		encrypter, err := builder.Build(t.Context(), kmsKeyID, sessionID, instanceID)
@@ -76,7 +76,7 @@ func TestKMSEncryptorBuilderBuild(t *testing.T) {
 
 		var gotContext map[string]string
 
-		builder, err := NewKMSEncryptorBuilder(newKMSServer(t, http.StatusBadRequest, &gotContext), log.NewMockLog())
+		builder, err := NewKMSEncryptorBuilder(newKMSServer(t, http.StatusBadRequest, &gotContext), slog.New(slog.DiscardHandler))
 		require.NoError(t, err)
 
 		encrypter, err := builder.Build(t.Context(), kmsKeyID, sessionID, instanceID)

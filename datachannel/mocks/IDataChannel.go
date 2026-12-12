@@ -471,16 +471,16 @@ func (_c *IDataChannel_RegisterStopHandler_Call) RunAndReturn(run func(handler d
 }
 
 // SendFlag provides a mock function for the type IDataChannel
-func (_mock *IDataChannel) SendFlag(flagType message.PayloadTypeFlag) error {
-	ret := _mock.Called(flagType)
+func (_mock *IDataChannel) SendFlag(ctx context.Context, flagType message.PayloadTypeFlag) error {
+	ret := _mock.Called(ctx, flagType)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SendFlag")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(message.PayloadTypeFlag) error); ok {
-		r0 = returnFunc(flagType)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, message.PayloadTypeFlag) error); ok {
+		r0 = returnFunc(ctx, flagType)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -493,19 +493,25 @@ type IDataChannel_SendFlag_Call struct {
 }
 
 // SendFlag is a helper method to define mock.On call
+//   - ctx context.Context
 //   - flagType message.PayloadTypeFlag
-func (_e *IDataChannel_Expecter) SendFlag(flagType any) *IDataChannel_SendFlag_Call {
-	return &IDataChannel_SendFlag_Call{Call: _e.mock.On("SendFlag", flagType)}
+func (_e *IDataChannel_Expecter) SendFlag(ctx any, flagType any) *IDataChannel_SendFlag_Call {
+	return &IDataChannel_SendFlag_Call{Call: _e.mock.On("SendFlag", ctx, flagType)}
 }
 
-func (_c *IDataChannel_SendFlag_Call) Run(run func(flagType message.PayloadTypeFlag)) *IDataChannel_SendFlag_Call {
+func (_c *IDataChannel_SendFlag_Call) Run(run func(ctx context.Context, flagType message.PayloadTypeFlag)) *IDataChannel_SendFlag_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 message.PayloadTypeFlag
+		var arg0 context.Context
 		if args[0] != nil {
-			arg0 = args[0].(message.PayloadTypeFlag)
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 message.PayloadTypeFlag
+		if args[1] != nil {
+			arg1 = args[1].(message.PayloadTypeFlag)
 		}
 		run(
 			arg0,
+			arg1,
 		)
 	})
 	return _c
@@ -516,22 +522,22 @@ func (_c *IDataChannel_SendFlag_Call) Return(err error) *IDataChannel_SendFlag_C
 	return _c
 }
 
-func (_c *IDataChannel_SendFlag_Call) RunAndReturn(run func(flagType message.PayloadTypeFlag) error) *IDataChannel_SendFlag_Call {
+func (_c *IDataChannel_SendFlag_Call) RunAndReturn(run func(ctx context.Context, flagType message.PayloadTypeFlag) error) *IDataChannel_SendFlag_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
 // SendInputDataMessage provides a mock function for the type IDataChannel
-func (_mock *IDataChannel) SendInputDataMessage(payloadType message.PayloadType, inputData []byte) error {
-	ret := _mock.Called(payloadType, inputData)
+func (_mock *IDataChannel) SendInputDataMessage(ctx context.Context, payloadType message.PayloadType, inputData []byte) error {
+	ret := _mock.Called(ctx, payloadType, inputData)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SendInputDataMessage")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(message.PayloadType, []byte) error); ok {
-		r0 = returnFunc(payloadType, inputData)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, message.PayloadType, []byte) error); ok {
+		r0 = returnFunc(ctx, payloadType, inputData)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -544,25 +550,31 @@ type IDataChannel_SendInputDataMessage_Call struct {
 }
 
 // SendInputDataMessage is a helper method to define mock.On call
+//   - ctx context.Context
 //   - payloadType message.PayloadType
 //   - inputData []byte
-func (_e *IDataChannel_Expecter) SendInputDataMessage(payloadType any, inputData any) *IDataChannel_SendInputDataMessage_Call {
-	return &IDataChannel_SendInputDataMessage_Call{Call: _e.mock.On("SendInputDataMessage", payloadType, inputData)}
+func (_e *IDataChannel_Expecter) SendInputDataMessage(ctx any, payloadType any, inputData any) *IDataChannel_SendInputDataMessage_Call {
+	return &IDataChannel_SendInputDataMessage_Call{Call: _e.mock.On("SendInputDataMessage", ctx, payloadType, inputData)}
 }
 
-func (_c *IDataChannel_SendInputDataMessage_Call) Run(run func(payloadType message.PayloadType, inputData []byte)) *IDataChannel_SendInputDataMessage_Call {
+func (_c *IDataChannel_SendInputDataMessage_Call) Run(run func(ctx context.Context, payloadType message.PayloadType, inputData []byte)) *IDataChannel_SendInputDataMessage_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 message.PayloadType
+		var arg0 context.Context
 		if args[0] != nil {
-			arg0 = args[0].(message.PayloadType)
+			arg0 = args[0].(context.Context)
 		}
-		var arg1 []byte
+		var arg1 message.PayloadType
 		if args[1] != nil {
-			arg1 = args[1].([]byte)
+			arg1 = args[1].(message.PayloadType)
+		}
+		var arg2 []byte
+		if args[2] != nil {
+			arg2 = args[2].([]byte)
 		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -573,7 +585,7 @@ func (_c *IDataChannel_SendInputDataMessage_Call) Return(err error) *IDataChanne
 	return _c
 }
 
-func (_c *IDataChannel_SendInputDataMessage_Call) RunAndReturn(run func(payloadType message.PayloadType, inputData []byte) error) *IDataChannel_SendInputDataMessage_Call {
+func (_c *IDataChannel_SendInputDataMessage_Call) RunAndReturn(run func(ctx context.Context, payloadType message.PayloadType, inputData []byte) error) *IDataChannel_SendInputDataMessage_Call {
 	_c.Call.Return(run)
 	return _c
 }

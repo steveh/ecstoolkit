@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"os/signal"
 	"sync"
@@ -16,7 +17,6 @@ import (
 	"github.com/steveh/ecstoolkit/datachannel"
 	dataChannelMock "github.com/steveh/ecstoolkit/datachannel/mocks"
 	encryptionmocks "github.com/steveh/ecstoolkit/encryption/mocks"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/steveh/ecstoolkit/session"
 	"github.com/stretchr/testify/assert"
@@ -36,7 +36,7 @@ var errMock = errors.New("mock error")
 func TestName(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 
 	shellSession := ShellSession{
 		logger: mockLogger,
@@ -48,7 +48,7 @@ func TestName(t *testing.T) {
 func TestInitialize(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := &dataChannelMock.IDataChannel{}
 
 	session, err := session.NewSession(nil, mockDataChannel, "", mockLogger)
@@ -66,7 +66,7 @@ func TestInitialize(t *testing.T) {
 
 //nolint:paralleltest // uses signal handling
 func TestHandleControlSignals(t *testing.T) {
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := &dataChannelMock.IDataChannel{}
 
 	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger)
@@ -142,7 +142,7 @@ func TestSendInputDataMessageWithPayloadTypeSize(t *testing.T) {
 		return nil
 	})
 
-	err = dataChannel.SendInputDataMessage(message.Size, sizeDataBytes)
+	err = dataChannel.SendInputDataMessage(t.Context(), message.Size, sizeDataBytes)
 	require.NoError(t, err)
 	assert.Equal(t, expectedSequenceNumber, dataChannel.GetExpectedSequenceNumber())
 	// Assert that SendMessage was called on the mock channel
@@ -153,7 +153,7 @@ func TestSendInputDataMessageWithPayloadTypeSize(t *testing.T) {
 func TestTerminalResizeWhenSessionSizeDataIsNotEqualToActualSize(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockWsChannel := &mocks.IWebSocketChannel{}
 	dataChannel := getDataChannelWithMockWs(t, mockWsChannel)
 
@@ -207,7 +207,7 @@ func TestTerminalResizeWhenSessionSizeDataIsNotEqualToActualSize(t *testing.T) {
 func TestProcessStreamMessagePayload(t *testing.T) {
 	t.Parallel()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := &dataChannelMock.IDataChannel{}
 
 	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger)
@@ -221,7 +221,7 @@ func TestProcessStreamMessagePayload(t *testing.T) {
 	msg := message.ClientMessage{
 		Payload: []byte("Hello Agent\n"),
 	}
-	isReady, err := shellSession.ProcessStreamMessagePayload(msg)
+	isReady, err := shellSession.ProcessStreamMessagePayload(t.Context(), msg)
 	assert.True(t, isReady)
 	require.NoError(t, err)
 }
@@ -230,7 +230,7 @@ func TestProcessStreamMessagePayload(t *testing.T) {
 func getDataChannelWithMockWs(t *testing.T, mockWsChannel *mocks.IWebSocketChannel) *datachannel.DataChannel {
 	t.Helper()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockEncryptorBuilder := encryptionmocks.NewMockEncryptorBuilder(nil)
 
 	dataChannel, err := datachannel.NewDataChannel(mockWsChannel, mockEncryptorBuilder, clientID, sessionID, instanceID, mockLogger)

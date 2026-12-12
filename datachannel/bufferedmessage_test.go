@@ -1,6 +1,7 @@
 package datachannel
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -45,7 +46,7 @@ func TestProcessBufferedMessageDecryptsOutput(t *testing.T) {
 
 			var handled []string
 
-			dataChannel.RegisterOutputStreamHandler(func(m message.ClientMessage) (bool, error) {
+			dataChannel.RegisterOutputStreamHandler(func(_ context.Context, m message.ClientMessage) (bool, error) {
 				handled = append(handled, string(m.Payload))
 
 				return true, nil
@@ -56,7 +57,7 @@ func TestProcessBufferedMessageDecryptsOutput(t *testing.T) {
 			content, err := clientMessage.SerializeClientMessage()
 			require.NoError(t, err)
 
-			err = dataChannel.processBufferedMessage(message.ClientMessage{}, StreamingMessage{Content: content})
+			err = dataChannel.processBufferedMessage(t.Context(), message.ClientMessage{}, StreamingMessage{Content: content})
 
 			require.ErrorIs(t, err, tc.wantErr)
 

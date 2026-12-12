@@ -2,10 +2,10 @@ package portsession
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -43,7 +43,7 @@ func TestStandardStreamForwardingReadStream(t *testing.T) {
 			require.NoError(t, writer.Close())
 
 			sess := &recordingSession{sendErr: tc.sendErr}
-			p := &StandardStreamForwarding{inputStream: reader, session: sess, logger: log.NewMockLog()}
+			p := &StandardStreamForwarding{inputStream: reader, session: sess, logger: slog.New(slog.DiscardHandler)}
 
 			err = p.ReadStream(context.Background())
 

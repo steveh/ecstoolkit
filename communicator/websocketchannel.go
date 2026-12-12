@@ -6,13 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/steveh/ecstoolkit/config"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/websocketutil"
 )
 
@@ -32,11 +32,11 @@ type WebSocketChannel struct {
 	connection   *websocket.Conn
 	channelToken string
 	signer       *Signer
-	logger       log.T
+	logger       *slog.Logger
 }
 
 // NewWebSocketChannel creates a WebSocketChannel. A nil signer dials unsigned.
-func NewWebSocketChannel(channelURL string, channelToken string, signer *Signer, logger log.T) (*WebSocketChannel, error) {
+func NewWebSocketChannel(channelURL string, channelToken string, signer *Signer, logger *slog.Logger) (*WebSocketChannel, error) {
 	return &WebSocketChannel{
 		channelToken: channelToken,
 		channelURL:   channelURL,

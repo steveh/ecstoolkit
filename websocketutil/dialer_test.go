@@ -3,11 +3,11 @@ package websocketutil_test
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/websocketutil"
 	"github.com/stretchr/testify/require"
 )
@@ -23,7 +23,7 @@ func TestNewWebsocketUtilUsesTheGivenDialer(t *testing.T) {
 		},
 	}
 
-	ws := websocketutil.NewWebsocketUtil(log.NewMockLog(), dialer)
+	ws := websocketutil.NewWebsocketUtil(slog.New(slog.DiscardHandler), dialer)
 	conn, err := ws.OpenConnection("ws://example.invalid/", nil)
 
 	require.ErrorIs(t, err, errDial)

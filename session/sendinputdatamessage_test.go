@@ -5,6 +5,7 @@ import (
 
 	dataChannelMock "github.com/steveh/ecstoolkit/datachannel/mocks"
 	"github.com/steveh/ecstoolkit/message"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,9 +16,9 @@ func TestSessionSendInputDataMessage(t *testing.T) {
 		t.Parallel()
 
 		dataChannel := &dataChannelMock.IDataChannel{}
-		dataChannel.On("SendInputDataMessage", message.Output, []byte("ls")).Return(nil).Once()
+		dataChannel.On("SendInputDataMessage", mock.Anything, message.Output, []byte("ls")).Return(nil).Once()
 
-		require.NoError(t, (&Session{dataChannel: dataChannel}).SendInputDataMessage(message.Output, []byte("ls")))
+		require.NoError(t, (&Session{dataChannel: dataChannel}).SendInputDataMessage(t.Context(), message.Output, []byte("ls")))
 		dataChannel.AssertExpectations(t)
 	})
 
@@ -25,9 +26,9 @@ func TestSessionSendInputDataMessage(t *testing.T) {
 		t.Parallel()
 
 		dataChannel := &dataChannelMock.IDataChannel{}
-		dataChannel.On("SendInputDataMessage", message.Output, []byte("ls")).Return(errSendFailed)
+		dataChannel.On("SendInputDataMessage", mock.Anything, message.Output, []byte("ls")).Return(errSendFailed)
 
-		err := (&Session{dataChannel: dataChannel}).SendInputDataMessage(message.Output, []byte("ls"))
+		err := (&Session{dataChannel: dataChannel}).SendInputDataMessage(t.Context(), message.Output, []byte("ls"))
 
 		require.ErrorIs(t, err, errSendFailed)
 	})

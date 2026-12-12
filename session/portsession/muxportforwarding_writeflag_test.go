@@ -2,9 +2,9 @@ package portsession
 
 import (
 	"encoding/binary"
+	"log/slog"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/require"
 )
@@ -30,7 +30,7 @@ func TestMuxPortForwardingWriteStreamFlag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			p := &MuxPortForwarding{logger: log.NewMockLog()}
+			p := &MuxPortForwarding{logger: slog.New(slog.DiscardHandler)}
 
 			err := p.WriteStream(message.ClientMessage{PayloadType: uint32(message.Flag), Payload: tc.payload})
 

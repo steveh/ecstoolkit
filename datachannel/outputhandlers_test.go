@@ -1,6 +1,7 @@
 package datachannel
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -76,14 +77,14 @@ func TestProcessOutputMessageWithHandlersChain(t *testing.T) {
 			calls := 0
 
 			for _, r := range tc.results {
-				dataChannel.RegisterOutputStreamHandler(func(message.ClientMessage) (bool, error) {
+				dataChannel.RegisterOutputStreamHandler(func(context.Context, message.ClientMessage) (bool, error) {
 					calls++
 
 					return r.ready, r.err
 				}, tc.specific)
 			}
 
-			ready, err := dataChannel.processOutputMessageWithHandlers(message.ClientMessage{})
+			ready, err := dataChannel.processOutputMessageWithHandlers(t.Context(), message.ClientMessage{})
 
 			require.ErrorIs(t, err, tc.wantErr)
 			assert.Equal(t, tc.wantReady, ready, "ready")

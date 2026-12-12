@@ -2,11 +2,11 @@ package portsession
 
 import (
 	"errors"
+	"log/slog"
 	"net"
 	"strconv"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,7 +59,7 @@ func TestBasicPortForwardingStartLocalListener(t *testing.T) {
 
 			p := &BasicPortForwarding{
 				portParameters: tc.params,
-				logger:         log.NewMockLog(),
+				logger:         slog.New(slog.DiscardHandler),
 				buildListener: func(network, address string) (net.Listener, error) {
 					gotNetwork, gotAddress = network, address
 
@@ -119,7 +119,7 @@ func TestBasicPortForwardingStartLocalConnPort(t *testing.T) {
 
 			p := &BasicPortForwarding{
 				portParameters: PortParameters{LocalPortNumber: tc.localPort},
-				logger:         log.NewMockLog(),
+				logger:         slog.New(slog.DiscardHandler),
 				buildListener: func(_, address string) (net.Listener, error) {
 					gotAddress = address
 
@@ -128,7 +128,7 @@ func TestBasicPortForwardingStartLocalConnPort(t *testing.T) {
 				acceptConnection: func(net.Listener) (net.Conn, error) { return conn, nil },
 			}
 
-			require.NoError(t, p.startLocalConn())
+			require.NoError(t, p.startLocalConn(t.Context()))
 			t.Cleanup(func() { _ = p.listener.Close() })
 
 			assert.Equal(t, tc.wantAddress, gotAddress)

@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -51,7 +51,7 @@ func TestNewEncrypterSplitsTheDataKey(t *testing.T) {
 		encryptHalf := bytes.Repeat([]byte{2}, 32)
 		client := newTestKMSClient(t, http.StatusOK, []byte("cipher"), append(append([]byte{}, decryptHalf...), encryptHalf...))
 
-		e, err := NewEncrypter(t.Context(), log.NewMockLog(), "key", Context{}, client)
+		e, err := NewEncrypter(t.Context(), slog.New(slog.DiscardHandler), "key", Context{}, client)
 
 		require.NoError(t, err)
 		assert.Equal(t, decryptHalf, e.decryptionKey)
@@ -64,7 +64,7 @@ func TestNewEncrypterSplitsTheDataKey(t *testing.T) {
 
 		client := newTestKMSClient(t, http.StatusBadRequest, nil, nil)
 
-		_, err := NewEncrypter(t.Context(), log.NewMockLog(), "key", Context{}, client)
+		_, err := NewEncrypter(t.Context(), slog.New(slog.DiscardHandler), "key", Context{}, client)
 
 		require.ErrorContains(t, err, "generating data key from KMS")
 	})

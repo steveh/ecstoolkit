@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -20,7 +21,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/steveh/ecstoolkit/executor"
-	"github.com/steveh/ecstoolkit/log"
 )
 
 var (
@@ -58,11 +58,11 @@ type Cluster struct {
 	userID            string
 	accountID         string
 	executor          *executor.Executor
-	logger            log.T
+	logger            *slog.Logger
 }
 
 // NewCluster creates a new Cluster instance with the provided AWS configuration and cluster name.
-func NewCluster(awsCfg aws.Config, clusterName string, logger log.T) *Cluster {
+func NewCluster(awsCfg aws.Config, clusterName string, logger *slog.Logger) *Cluster {
 	ecsClient := ecs.NewFromConfig(awsCfg)
 	kmsClient := kms.NewFromConfig(awsCfg)
 	ssmClient := ssm.NewFromConfig(awsCfg)

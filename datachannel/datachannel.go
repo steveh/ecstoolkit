@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"math"
 	"math/rand"
 	"reflect"
@@ -82,7 +83,7 @@ type DataChannel struct {
 	// AgentVersion received during handshake
 	agentVersion string
 
-	logger log.T
+	logger *slog.Logger
 
 	displayMessages chan message.ClientMessage
 
@@ -92,7 +93,7 @@ type DataChannel struct {
 }
 
 // NewDataChannel creates a DataChannel.
-func NewDataChannel(wsChannel communicator.IWebSocketChannel, encryptorBuilder EncryptorBuilder, clientID string, sessionID string, targetID string, logger log.T) (*DataChannel, error) {
+func NewDataChannel(wsChannel communicator.IWebSocketChannel, encryptorBuilder EncryptorBuilder, clientID string, sessionID string, targetID string, logger *slog.Logger) (*DataChannel, error) {
 	c := &DataChannel{
 		wsChannel:                    wsChannel,
 		encryptorBuilder:             encryptorBuilder,
@@ -186,17 +187,17 @@ func (c *DataChannel) Close() error {
 }
 
 // SendFlag sends a data message with PayloadType as given flag.
-func (c *DataChannel) SendFlag(flagType message.PayloadTypeFlag) error {
+func (c *DataChannel) SendFlag(ctx context.Context, flagType message.PayloadTypeFlag) error {
 	flagBuf := new(bytes.Buffer)
 	if err := binary.Write(flagBuf, binary.BigEndian, flagType); err != nil {
 		return fmt.Errorf("writing flag to buffer: %w", err)
 	}
 
-	return c.SendInputDataMessage(message.Flag, flagBuf.Bytes())
+	return c.SendInputDataMessage(ctx, message.Flag, flagBuf.Bytes())
 }
 
 // SendInputDataMessage sends a data message in a form of ClientMessage.
-func (c *DataChannel) SendInputDataMessage(payloadType message.PayloadType, inputData []byte) error {
+func (c *DataChannel) SendInputDataMessage(ctx context.Context, payloadType message.PayloadType, inputData []byte) error {
 	var flag uint64
 
 	var msg []byte
@@ -235,7 +236,7 @@ func (c *DataChannel) SendInputDataMessage(payloadType message.PayloadType, inpu
 		return fmt.Errorf("serializing client message: %w", err)
 	}
 
-	c.logger.Trace("Sending message", "sequenceNumber", sequenceNumber)
+	c.logger.Log(ctx, log.LevelTrace, "Sending message", "sequenceNumber", sequenceNumber)
 
 	if err = c.SendMessage(msg, websocket.BinaryMessage); err != nil {
 		return fmt.Errorf("sending message: %w", err)
@@ -265,7 +266,7 @@ func (c *DataChannel) RegisterOutputStreamHandler(handler OutputStreamDataMessag
 // ProcessIncomingMessageBufferItems checks if new expected sequence stream data is present in incomingMessageBuffer.
 // If so, processes it and increments the expected sequence number.
 // Repeats until expected sequence stream data is not found in incomingMessageBuffer.
-func (c *DataChannel) ProcessIncomingMessageBufferItems(
+func (c *DataChannel) ProcessIncomingMessageBufferItems(ctx context.Context,
 	outputMessage message.ClientMessage,
 ) error {
 	for {
@@ -279,7 +280,7 @@ func (c *DataChannel) ProcessIncomingMessageBufferItems(
 		}
 
 		// Process the buffered message
-		if err := c.processBufferedMessage(outputMessage, bufferedStreamMessage); err != nil {
+		if err := c.processBufferedMessage(ctx, outputMessage, bufferedStreamMessage); err != nil {
 			return fmt.Errorf("processing incoming message buffer items: %w", err)
 		}
 	}
@@ -472,7 +473,7 @@ func (c *DataChannel) handleOutputMessage(
 
 	// Handle unexpected sequence messages first
 	if outputMessage.SequenceNumber != expectedSeq {
-		return c.handleUnexpectedSequenceMessage(outputMessage, rawMessage)
+		return c.handleUnexpectedSequenceMessage(ctx, outputMessage, rawMessage)
 	}
 
 	var err error
@@ -483,11 +484,11 @@ func (c *DataChannel) handleOutputMessage(
 	case message.HandshakeRequestPayloadType:
 		err = c.handleHandshakeRequestOutputMessage(ctx, outputMessage)
 	case message.HandshakeCompletePayloadType:
-		err = c.handleHandshakeCompleteOutputMessage(outputMessage)
+		err = c.handleHandshakeCompleteOutputMessage(ctx, outputMessage)
 	case message.EncChallengeRequest:
-		err = c.handleEncryptionChallengeRequestOutputMessage(outputMessage)
+		err = c.handleEncryptionChallengeRequestOutputMessage(ctx, outputMessage)
 	default:
-		err = c.handleDefaultOutputMessage(outputMessage)
+		err = c.handleDefaultOutputMessage(ctx, outputMessage)
 	}
 
 	if err != nil {
@@ -498,7 +499,7 @@ func (c *DataChannel) handleOutputMessage(
 	c.expectedSequenceNumber.Add(1)
 
 	// Process any buffered messages that are now in sequence
-	return c.ProcessIncomingMessageBufferItems(outputMessage)
+	return c.ProcessIncomingMessageBufferItems(ctx, outputMessage)
 }
 
 // handleAcknowledgeMessage deserializes acknowledge content and processes it.
@@ -583,7 +584,7 @@ func (c *DataChannel) open() error {
 	return nil
 }
 
-func (c *DataChannel) firstMessageHandler(outputMessage message.ClientMessage) (bool, error) {
+func (c *DataChannel) firstMessageHandler(ctx context.Context, outputMessage message.ClientMessage) (bool, error) {
 	// Immediately deregister self so that this handler is only called once, for the first message
 	c.deregisterOutputStreamHandler(c.firstMessageHandler)
 
@@ -698,7 +699,7 @@ func (c *DataChannel) processAcknowledgedMessage(acknowledgeMessageContent messa
 }
 
 // sendAcknowledgeMessage sends acknowledge message for stream data over data channel.
-func (c *DataChannel) sendAcknowledgeMessage(streamDataMessage message.ClientMessage) error {
+func (c *DataChannel) sendAcknowledgeMessage(ctx context.Context, streamDataMessage message.ClientMessage) error {
 	dataStreamAcknowledgeContent := message.AcknowledgeContent{
 		MessageType:         streamDataMessage.MessageType,
 		MessageID:           streamDataMessage.MessageID.String(),
@@ -715,7 +716,7 @@ func (c *DataChannel) sendAcknowledgeMessage(streamDataMessage message.ClientMes
 		return fmt.Errorf("sending acknowledge message: %w", err)
 	}
 
-	c.logger.Trace("Sent acknowledge message", "sequenceNumber", streamDataMessage.SequenceNumber)
+	c.logger.Log(ctx, log.LevelTrace, "Sent acknowledge message", "sequenceNumber", streamDataMessage.SequenceNumber)
 
 	return nil
 }
@@ -746,7 +747,7 @@ func (c *DataChannel) outputMessageHandler(ctx context.Context, rawMessage []byt
 		return fmt.Errorf("validating output message: %w", err)
 	}
 
-	c.logger.Trace("Processing stream data message", "type", outputMessage.MessageType)
+	c.logger.Log(ctx, log.LevelTrace, "Processing stream data message", "type", outputMessage.MessageType)
 
 	switch outputMessage.MessageType {
 	case message.OutputStreamMessage:
@@ -836,7 +837,7 @@ func (c *DataChannel) handleHandshakeRequest(ctx context.Context, clientMessage 
 		handshakeResponse.Errors = append(handshakeResponse.Errors, x.Error())
 	}
 
-	return c.sendHandshakeResponse(handshakeResponse)
+	return c.sendHandshakeResponse(ctx, handshakeResponse)
 }
 
 // handleHandshakeComplete is the handler for when the payload type is HandshakeComplete. This will trigger
@@ -860,7 +861,7 @@ func (c *DataChannel) handleHandshakeComplete(clientMessage message.ClientMessag
 }
 
 // handleEncryptionChallengeRequest receives EncryptionChallenge and responds.
-func (c *DataChannel) handleEncryptionChallengeRequest(clientMessage message.ClientMessage) error {
+func (c *DataChannel) handleEncryptionChallengeRequest(ctx context.Context, clientMessage message.ClientMessage) error {
 	var err error
 
 	var encChallengeReq message.EncryptionChallengeRequest
@@ -886,21 +887,21 @@ func (c *DataChannel) handleEncryptionChallengeRequest(clientMessage message.Cli
 		Challenge: challenge,
 	}
 
-	err = c.sendEncryptionChallengeResponse(encChallengeResp)
+	err = c.sendEncryptionChallengeResponse(ctx, encChallengeResp)
 
 	return err
 }
 
 // sendEncryptionChallengeResponse sends EncryptionChallengeResponse.
-func (c *DataChannel) sendEncryptionChallengeResponse(response message.EncryptionChallengeResponse) error {
+func (c *DataChannel) sendEncryptionChallengeResponse(ctx context.Context, response message.EncryptionChallengeResponse) error {
 	resultBytes, err := json.Marshal(response)
 	if err != nil {
 		return fmt.Errorf("could not serialize EncChallengeResponse message: %v, err: %w", response, err)
 	}
 
-	c.logger.Trace("Sending EncChallengeResponse message")
+	c.logger.Log(ctx, log.LevelTrace, "Sending EncChallengeResponse message")
 
-	if err := c.SendInputDataMessage(message.EncChallengeResponse, resultBytes); err != nil {
+	if err := c.SendInputDataMessage(ctx, message.EncChallengeResponse, resultBytes); err != nil {
 		return err
 	}
 
@@ -908,18 +909,18 @@ func (c *DataChannel) sendEncryptionChallengeResponse(response message.Encryptio
 }
 
 // sendHandshakeResponse sends HandshakeResponse.
-func (c *DataChannel) sendHandshakeResponse(response message.HandshakeResponsePayload) error {
+func (c *DataChannel) sendHandshakeResponse(ctx context.Context, response message.HandshakeResponsePayload) error {
 	resultBytes, err := json.Marshal(response)
 	if err != nil {
 		return fmt.Errorf("serializing HandshakeResponse message: %v, err: %w", response, err)
 	}
 
-	c.logger.Trace("Sending HandshakeResponse message")
+	c.logger.Log(ctx, log.LevelTrace, "Sending HandshakeResponse message")
 
-	return c.SendInputDataMessage(message.HandshakeResponsePayloadType, resultBytes)
+	return c.SendInputDataMessage(ctx, message.HandshakeResponsePayloadType, resultBytes)
 }
 
-func (c *DataChannel) processOutputMessageWithHandlers(message message.ClientMessage) (bool, error) {
+func (c *DataChannel) processOutputMessageWithHandlers(ctx context.Context, message message.ClientMessage) (bool, error) {
 	// Return false if sessionType is known but session specific handler is not set
 	if c.sessionType != "" && !c.isSessionSpecificHandlerSet {
 		return false, nil
@@ -930,7 +931,7 @@ func (c *DataChannel) processOutputMessageWithHandlers(message message.ClientMes
 	var err error
 
 	for _, handler := range c.outputStreamHandlers {
-		isHandlerReady, err = handler(message)
+		isHandlerReady, err = handler(ctx, message)
 		// Break the processing of message and return if session specific handler is not ready
 		if err != nil || !isHandlerReady {
 			break
@@ -942,11 +943,11 @@ func (c *DataChannel) processOutputMessageWithHandlers(message message.ClientMes
 
 // handleHandshakeRequestOutputMessage handles output messages of type HandshakeRequestPayloadType.
 func (c *DataChannel) handleHandshakeRequestOutputMessage(ctx context.Context, outputMessage message.ClientMessage) error {
-	if err := c.sendAcknowledgeMessage(outputMessage); err != nil {
+	if err := c.sendAcknowledgeMessage(ctx, outputMessage); err != nil {
 		return err
 	}
 
-	c.logger.Trace("Processing HandshakeRequest message",
+	c.logger.Log(ctx, log.LevelTrace, "Processing HandshakeRequest message",
 		"type", outputMessage.MessageType,
 		"sequenceNumber", outputMessage.SequenceNumber,
 		"createdDate", outputMessage.CreatedDate,
@@ -963,8 +964,8 @@ func (c *DataChannel) handleHandshakeRequestOutputMessage(ctx context.Context, o
 }
 
 // handleHandshakeCompleteOutputMessage handles output messages of type HandshakeCompletePayloadType.
-func (c *DataChannel) handleHandshakeCompleteOutputMessage(outputMessage message.ClientMessage) error {
-	if err := c.sendAcknowledgeMessage(outputMessage); err != nil {
+func (c *DataChannel) handleHandshakeCompleteOutputMessage(ctx context.Context, outputMessage message.ClientMessage) error {
+	if err := c.sendAcknowledgeMessage(ctx, outputMessage); err != nil {
 		return err
 	}
 
@@ -976,12 +977,12 @@ func (c *DataChannel) handleHandshakeCompleteOutputMessage(outputMessage message
 }
 
 // handleEncryptionChallengeRequestOutputMessage handles output messages of type EncChallengeRequest.
-func (c *DataChannel) handleEncryptionChallengeRequestOutputMessage(outputMessage message.ClientMessage) error {
-	if err := c.sendAcknowledgeMessage(outputMessage); err != nil {
+func (c *DataChannel) handleEncryptionChallengeRequestOutputMessage(ctx context.Context, outputMessage message.ClientMessage) error {
+	if err := c.sendAcknowledgeMessage(ctx, outputMessage); err != nil {
 		return err
 	}
 
-	if err := c.handleEncryptionChallengeRequest(outputMessage); err != nil {
+	if err := c.handleEncryptionChallengeRequest(ctx, outputMessage); err != nil {
 		return fmt.Errorf("handling encryption challenge request output message: %w", err)
 	}
 
@@ -989,8 +990,8 @@ func (c *DataChannel) handleEncryptionChallengeRequestOutputMessage(outputMessag
 }
 
 // handleDefaultOutputMessage handles output messages of any other type.
-func (c *DataChannel) handleDefaultOutputMessage(outputMessage message.ClientMessage) error {
-	c.logger.Trace("Processing incoming stream data message", "sequenceNumber", outputMessage.SequenceNumber)
+func (c *DataChannel) handleDefaultOutputMessage(ctx context.Context, outputMessage message.ClientMessage) error {
+	c.logger.Log(ctx, log.LevelTrace, "Processing incoming stream data message", "sequenceNumber", outputMessage.SequenceNumber)
 
 	payload, err := c.decryptOutput(outputMessage)
 	if err != nil {
@@ -999,7 +1000,7 @@ func (c *DataChannel) handleDefaultOutputMessage(outputMessage message.ClientMes
 
 	outputMessage.Payload = payload
 
-	isHandlerReady, err := c.processOutputMessageWithHandlers(outputMessage)
+	isHandlerReady, err := c.processOutputMessageWithHandlers(ctx, outputMessage)
 	if err != nil {
 		return fmt.Errorf("handling default output message: %w", err)
 	}
@@ -1011,7 +1012,7 @@ func (c *DataChannel) handleDefaultOutputMessage(outputMessage message.ClientMes
 	}
 
 	// Acknowledge outputMessage only if session specific handler is ready
-	return c.sendAcknowledgeMessage(outputMessage)
+	return c.sendAcknowledgeMessage(ctx, outputMessage)
 }
 
 // decryptOutput returns the message payload, decrypted if encryption is enabled and it is output, standard error or an exit code.
@@ -1027,7 +1028,7 @@ func (c *DataChannel) decryptOutput(outputMessage message.ClientMessage) ([]byte
 }
 
 // handleUnexpectedSequenceMessage handles messages with unexpected sequence numbers.
-func (c *DataChannel) handleUnexpectedSequenceMessage(outputMessage message.ClientMessage, rawMessage []byte) error {
+func (c *DataChannel) handleUnexpectedSequenceMessage(ctx context.Context, outputMessage message.ClientMessage, rawMessage []byte) error {
 	expectedSeq := c.expectedSequenceNumber.Load()
 
 	c.logger.Debug("Unexpected sequence message received", "receivedSequence", outputMessage.SequenceNumber, "expectedSequence", expectedSeq)
@@ -1038,7 +1039,7 @@ func (c *DataChannel) handleUnexpectedSequenceMessage(outputMessage message.Clie
 		c.logger.Debug("Received sequence number is higher than expected", "receivedSequence", outputMessage.SequenceNumber, "expectedSequence", expectedSeq)
 
 		if !c.incomingMessageBuffer.IsFull() {
-			if err := c.sendAcknowledgeMessage(outputMessage); err != nil {
+			if err := c.sendAcknowledgeMessage(ctx, outputMessage); err != nil {
 				return err
 			}
 
@@ -1057,8 +1058,8 @@ func (c *DataChannel) handleUnexpectedSequenceMessage(outputMessage message.Clie
 }
 
 // processBufferedMessage processes a single buffered message and updates the expected sequence number.
-func (c *DataChannel) processBufferedMessage(outputMessage message.ClientMessage, bufferedStreamMessage StreamingMessage) error {
-	c.logger.Trace("Processing stream data message from incomingMessageBuffer", "sequenceNumber", bufferedStreamMessage.SequenceNumber)
+func (c *DataChannel) processBufferedMessage(ctx context.Context, outputMessage message.ClientMessage, bufferedStreamMessage StreamingMessage) error {
+	c.logger.Log(ctx, log.LevelTrace, "Processing stream data message from incomingMessageBuffer", "sequenceNumber", bufferedStreamMessage.SequenceNumber)
 
 	if err := outputMessage.DeserializeClientMessage(bufferedStreamMessage.Content); err != nil {
 		return fmt.Errorf("deserializing raw message: %w", err)
@@ -1071,7 +1072,7 @@ func (c *DataChannel) processBufferedMessage(outputMessage message.ClientMessage
 
 	outputMessage.Payload = payload
 
-	if _, err := c.processOutputMessageWithHandlers(outputMessage); err != nil {
+	if _, err := c.processOutputMessageWithHandlers(ctx, outputMessage); err != nil {
 		return fmt.Errorf("processing output message with handlers: %w", err)
 	}
 

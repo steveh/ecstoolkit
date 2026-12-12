@@ -3,11 +3,11 @@ package shellsession
 import (
 	"context"
 	"io"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -19,7 +19,7 @@ func TestForwardInput(t *testing.T) {
 		t.Parallel()
 
 		rec := &sendRecorder{}
-		s := &ShellSession{session: rec, logger: log.NewMockLog()}
+		s := &ShellSession{session: rec, logger: slog.New(slog.DiscardHandler)}
 
 		err := s.forwardInput(t.Context(), strings.NewReader("ls\n"))
 
@@ -32,7 +32,7 @@ func TestForwardInput(t *testing.T) {
 		t.Parallel()
 
 		rec := &sendRecorder{sendErr: errMock}
-		s := &ShellSession{session: rec, logger: log.NewMockLog()}
+		s := &ShellSession{session: rec, logger: slog.New(slog.DiscardHandler)}
 
 		require.ErrorIs(t, s.forwardInput(t.Context(), strings.NewReader("ls\n")), errMock)
 	})
@@ -47,7 +47,7 @@ func TestForwardInput(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		time.AfterFunc(20*time.Millisecond, cancel)
 
-		s := &ShellSession{session: &sendRecorder{}, logger: log.NewMockLog()}
+		s := &ShellSession{session: &sendRecorder{}, logger: slog.New(slog.DiscardHandler)}
 
 		require.NoError(t, s.forwardInput(ctx, in))
 	})

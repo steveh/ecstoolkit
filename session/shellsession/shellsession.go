@@ -8,12 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"time"
 
 	"github.com/steveh/ecstoolkit/config"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/steveh/ecstoolkit/session"
 	"github.com/steveh/ecstoolkit/session/sessionutil"
@@ -40,7 +40,7 @@ type ShellSession struct {
 	// SizeData is used to store size data at session level to compare with new size.
 	SizeData      message.SizeData
 	shutdown      context.CancelFunc
-	logger        log.T
+	logger        *slog.Logger
 	terminalSizer TerminalSizer
 	terminate     func(context.Context) error
 	escape        escapeFilter
@@ -53,7 +53,7 @@ var _ session.ISessionPlugin = (*ShellSession)(nil)
 type TerminalSizer = func(fd int) (width, height int, err error)
 
 // NewShellSession creates a new shell session.
-func NewShellSession(logger log.T, sess session.ISessionSupport) (*ShellSession, error) {
+func NewShellSession(logger *slog.Logger, sess session.ISessionSupport) (*ShellSession, error) {
 	s := &ShellSession{
 		session:       sess,
 		logger:        logger.With("subsystem", "ShellSession"),
@@ -129,7 +129,7 @@ func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 }
 
 // ProcessStreamMessagePayload prints payload received on datachannel to console.
-func (s *ShellSession) ProcessStreamMessagePayload(outputMessage message.ClientMessage) (bool, error) {
+func (s *ShellSession) ProcessStreamMessagePayload(ctx context.Context, outputMessage message.ClientMessage) (bool, error) {
 	s.session.DisplayMessage(outputMessage)
 
 	return true, nil
@@ -159,7 +159,7 @@ func (s *ShellSession) HandleControlSignals(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case sig := <-signals:
-			if err := s.forwardSignal(sig); err != nil {
+			if err := s.forwardSignal(ctx, sig); err != nil {
 				return err
 			}
 		}
@@ -183,13 +183,13 @@ func (s *ShellSession) withRestoreError(err, restoreErr error) error {
 }
 
 // forwardSignal sends the terminal byte for a control signal to the agent, and ignores other signals.
-func (s *ShellSession) forwardSignal(sig os.Signal) error {
+func (s *ShellSession) forwardSignal(ctx context.Context, sig os.Signal) error {
 	b, ok := sessionutil.SignalsByteMap[sig]
 	if !ok {
 		return nil
 	}
 
-	if err := s.session.SendInputDataMessage(message.Output, []byte{b}); err != nil {
+	if err := s.session.SendInputDataMessage(ctx, message.Output, []byte{b}); err != nil {
 		return fmt.Errorf("sending control signal: %w", err)
 	}
 
@@ -205,7 +205,7 @@ func (s *ShellSession) handleTerminalResize(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		default:
-			if err := s.sendSizeIfChanged(); err != nil {
+			if err := s.sendSizeIfChanged(ctx); err != nil {
 				return err
 			}
 
@@ -215,7 +215,7 @@ func (s *ShellSession) handleTerminalResize(ctx context.Context) error {
 }
 
 // sendSizeIfChanged sends the terminal size to the agent when it differs from the last size sent.
-func (s *ShellSession) sendSizeIfChanged() error {
+func (s *ShellSession) sendSizeIfChanged(ctx context.Context) error {
 	const (
 		defaultWidth  = 300
 		defaultHeight = 100
@@ -247,7 +247,7 @@ func (s *ShellSession) sendSizeIfChanged() error {
 
 	s.logger.Debug("Sending input size data", "data", string(inputSizeData))
 
-	if err = s.session.SendInputDataMessage(message.Size, inputSizeData); err != nil {
+	if err = s.session.SendInputDataMessage(ctx, message.Size, inputSizeData); err != nil {
 		return fmt.Errorf("sending size data: %w", err)
 	}
 
@@ -324,7 +324,7 @@ func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 				continue
 			}
 
-			if err := s.session.SendInputDataMessage(message.Output, toSend); err != nil {
+			if err := s.session.SendInputDataMessage(ctx, message.Output, toSend); err != nil {
 				return fmt.Errorf("sending input data: %w", err)
 			}
 

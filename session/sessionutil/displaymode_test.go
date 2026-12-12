@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 )
@@ -25,7 +24,7 @@ func TestDisplayModeWriteMessage(t *testing.T) {
 
 		var out, logs bytes.Buffer
 
-		d := NewDisplayMode(log.NewSlogger(slog.New(slog.NewTextHandler(&logs, nil))))
+		d := NewDisplayMode(slog.New(slog.NewTextHandler(&logs, nil)))
 
 		d.writeMessage(&out, message.ClientMessage{Payload: []byte("hello")})
 
@@ -38,7 +37,7 @@ func TestDisplayModeWriteMessage(t *testing.T) {
 
 		var logs bytes.Buffer
 
-		d := NewDisplayMode(log.NewSlogger(slog.New(slog.NewTextHandler(&logs, nil))))
+		d := NewDisplayMode(slog.New(slog.NewTextHandler(&logs, nil)))
 
 		d.writeMessage(failingWriter{}, message.ClientMessage{Payload: []byte("hello")})
 

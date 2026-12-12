@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -32,7 +31,7 @@ func TestSmuxConfig(t *testing.T) {
 
 			var buf bytes.Buffer
 
-			logger := log.NewSlogger(slog.New(slog.NewTextHandler(&buf, nil)))
+			logger := slog.New(slog.NewTextHandler(&buf, nil))
 
 			cfg := smuxConfig(tc.agentVersion, logger)
 
@@ -59,7 +58,7 @@ func TestMuxPortForwardingInitialize(t *testing.T) {
 
 		t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-		p := &MuxPortForwarding{socketFile: filepath.Join(dir, "s.sock"), logger: log.NewMockLog()}
+		p := &MuxPortForwarding{socketFile: filepath.Join(dir, "s.sock"), logger: slog.New(slog.DiscardHandler)}
 
 		require.NoError(t, p.initialize("3.1.1512.0"))
 		t.Cleanup(func() { _ = p.Stop() })
@@ -80,7 +79,7 @@ func TestMuxPortForwardingInitialize(t *testing.T) {
 	t.Run("reports a failure to listen", func(t *testing.T) {
 		t.Parallel()
 
-		p := &MuxPortForwarding{socketFile: filepath.Join(t.TempDir(), "missing", "s.sock"), logger: log.NewMockLog()}
+		p := &MuxPortForwarding{socketFile: filepath.Join(t.TempDir(), "missing", "s.sock"), logger: slog.New(slog.DiscardHandler)}
 
 		require.ErrorContains(t, p.initialize("3.1.1512.0"), "creating new listener")
 	})

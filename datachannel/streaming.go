@@ -2,6 +2,7 @@
 package datachannel
 
 import (
+	"context"
 	"time"
 
 	"github.com/steveh/ecstoolkit/message"
@@ -21,7 +22,7 @@ func (m StreamingMessage) GetRoundTripTime() time.Duration {
 }
 
 // OutputStreamDataMessageHandler is a function type that handles output stream data messages.
-type OutputStreamDataMessageHandler func(streamDataMessage message.ClientMessage) (bool, error)
+type OutputStreamDataMessageHandler func(ctx context.Context, streamDataMessage message.ClientMessage) (bool, error)
 
 // StopHandler is a function type that handles stopping the data channel.
 type StopHandler func() error

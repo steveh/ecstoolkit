@@ -2,11 +2,11 @@ package portsession
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -23,7 +23,7 @@ func TestReadStream(t *testing.T) {
 		}
 	}()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockWsChannel := getMockWsChannel()
 	outputMessage := getMockOutputMessage()
 
@@ -94,7 +94,7 @@ func TestWriteStream(t *testing.T) {
 		}
 	}()
 
-	mockLogger := log.NewMockLog()
+	mockLogger := slog.New(slog.DiscardHandler)
 	mockWsChannel := getMockWsChannel()
 	outputMessage := getMockOutputMessage()
 

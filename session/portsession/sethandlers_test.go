@@ -3,9 +3,9 @@ package portsession
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/message"
 	"github.com/steveh/ecstoolkit/session"
 	"github.com/stretchr/testify/require"
@@ -32,12 +32,12 @@ type stubPortSession struct {
 	stopErr    error
 }
 
-func (s stubPortSession) IsStreamNotSet() bool                       { return false }
-func (s stubPortSession) HandleControlSignals(context.Context) error { return s.signalsErr }
-func (s stubPortSession) InitializeStreams(string) error             { return s.initErr }
-func (s stubPortSession) ReadStream(context.Context) error           { return s.readErr }
-func (s stubPortSession) WriteStream(message.ClientMessage) error    { return nil }
-func (s stubPortSession) Stop() error                                { return s.stopErr }
+func (s stubPortSession) IsStreamNotSet() bool                            { return false }
+func (s stubPortSession) HandleControlSignals(context.Context) error      { return s.signalsErr }
+func (s stubPortSession) InitializeStreams(context.Context, string) error { return s.initErr }
+func (s stubPortSession) ReadStream(context.Context) error                { return s.readErr }
+func (s stubPortSession) WriteStream(message.ClientMessage) error         { return nil }
+func (s stubPortSession) Stop() error                                     { return s.stopErr }
 
 func TestSetSessionHandlersReturns(t *testing.T) {
 	t.Parallel()
@@ -59,7 +59,7 @@ func TestSetSessionHandlersReturns(t *testing.T) {
 			portSession := PortSession{
 				session:         versionOnlySession{},
 				portSessionType: tc.stub,
-				logger:          log.NewMockLog(),
+				logger:          slog.New(slog.DiscardHandler),
 			}
 
 			err := portSession.SetSessionHandlers(context.Background())

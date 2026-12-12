@@ -2,13 +2,13 @@ package websocketutil_test
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/steveh/ecstoolkit/websocketutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -31,7 +31,7 @@ func handlerToBeTested(w http.ResponseWriter, req *http.Request) {
 	}
 
 	if err := conn.WriteMessage(mt, []byte("hello "+string(p))); err != nil {
-		log.NewMockLog().Error("Failed to write message", "error", err)
+		slog.New(slog.DiscardHandler).Error("Failed to write message", "error", err)
 	}
 }
 
@@ -42,7 +42,7 @@ func TestWebsocketUtilOpenCloseConnection(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	u.Scheme = "ws"
 
-	log := log.NewMockLog()
+	log := slog.New(slog.DiscardHandler)
 
 	ws := websocketutil.NewWebsocketUtil(log, nil)
 	conn, _ := ws.OpenConnection(u.String(), nil)
@@ -59,7 +59,7 @@ func TestWebsocketUtilOpenConnectionInvalidUrl(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	u.Scheme = "ws"
 
-	log := log.NewMockLog()
+	log := slog.New(slog.DiscardHandler)
 
 	ws := websocketutil.NewWebsocketUtil(log, nil)
 	conn, _ := ws.OpenConnection("InvalidUrl", nil)
@@ -76,7 +76,7 @@ func TestSendMessage(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	u.Scheme = "ws"
 
-	log := log.NewMockLog()
+	log := slog.New(slog.DiscardHandler)
 
 	ws := websocketutil.NewWebsocketUtil(log, nil)
 	conn, _ := ws.OpenConnection(u.String(), nil)

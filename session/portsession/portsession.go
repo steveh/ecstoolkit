@@ -4,6 +4,7 @@ package portsession
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/steveh/ecstoolkit/config"
 	"github.com/steveh/ecstoolkit/jsonutil"
@@ -24,7 +25,7 @@ type PortSession struct {
 	session         session.ISessionTypeSupport
 	portParameters  PortParameters
 	portSessionType IPortSession
-	logger          log.T
+	logger          *slog.Logger
 }
 
 var _ session.ISessionPlugin = (*PortSession)(nil)
@@ -33,7 +34,7 @@ var _ session.ISessionPlugin = (*PortSession)(nil)
 type IPortSession interface {
 	IsStreamNotSet() (status bool)
 	HandleControlSignals(ctx context.Context) (err error)
-	InitializeStreams(agentVersion string) (err error)
+	InitializeStreams(ctx context.Context, agentVersion string) (err error)
 	ReadStream(ctx context.Context) (err error)
 	WriteStream(outputMessage message.ClientMessage) (err error)
 	Stop() error
@@ -49,7 +50,7 @@ type PortParameters struct {
 }
 
 // NewPortSession initializes a new port session.
-func NewPortSession(logger log.T, sess session.ISessionSupport) (*PortSession, error) {
+func NewPortSession(logger *slog.Logger, sess session.ISessionSupport) (*PortSession, error) {
 	s := &PortSession{
 		session: sess,
 		logger:  logger.With("subsystem", "PortSession"),
@@ -134,7 +135,7 @@ func (s *PortSession) SetSessionHandlers(ctx context.Context) error {
 	})
 
 	eg.Go(func() error {
-		if err := s.portSessionType.InitializeStreams(s.session.GetAgentVersion()); err != nil {
+		if err := s.portSessionType.InitializeStreams(ctx, s.session.GetAgentVersion()); err != nil {
 			return fmt.Errorf("initializing streams: %w", err)
 		}
 
@@ -153,14 +154,14 @@ func (s *PortSession) SetSessionHandlers(ctx context.Context) error {
 }
 
 // ProcessStreamMessagePayload writes messages received on datachannel to stdout.
-func (s *PortSession) ProcessStreamMessagePayload(outputMessage message.ClientMessage) (bool, error) {
+func (s *PortSession) ProcessStreamMessagePayload(ctx context.Context, outputMessage message.ClientMessage) (bool, error) {
 	if s.portSessionType.IsStreamNotSet() {
 		s.logger.Debug("Waiting for streams to be established before processing incoming messages")
 
 		return false, nil
 	}
 
-	s.logger.Trace("Received payload from datachannel", "size", outputMessage.PayloadLength)
+	s.logger.Log(ctx, log.LevelTrace, "Received payload from datachannel", "size", outputMessage.PayloadLength)
 
 	if err := s.portSessionType.WriteStream(outputMessage); err != nil {
 		return true, fmt.Errorf("writing stream: %w", err)

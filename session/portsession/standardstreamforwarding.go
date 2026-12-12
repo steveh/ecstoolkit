@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"time"
 
@@ -20,14 +21,14 @@ type StandardStreamForwarding struct {
 	outputStream   *os.File
 	portParameters PortParameters
 	session        session.ISessionSubTypeSupport
-	logger         log.T
+	logger         *slog.Logger
 }
 
 // NewStandardStreamForwarding creates a new instance of StandardStreamForwarding.
 func NewStandardStreamForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
-	logger log.T,
+	logger *slog.Logger,
 ) *StandardStreamForwarding {
 	return &StandardStreamForwarding{
 		session:        sess,
@@ -69,7 +70,7 @@ func (p *StandardStreamForwarding) HandleControlSignals(_ context.Context) error
 }
 
 // InitializeStreams initializes the streams with its file descriptors.
-func (p *StandardStreamForwarding) InitializeStreams(_ string) error {
+func (p *StandardStreamForwarding) InitializeStreams(_ context.Context, _ string) error {
 	p.inputStream = os.Stdin
 	p.outputStream = os.Stdout
 
@@ -77,7 +78,7 @@ func (p *StandardStreamForwarding) InitializeStreams(_ string) error {
 }
 
 // ReadStream reads data from the input stream.
-func (p *StandardStreamForwarding) ReadStream(_ context.Context) error {
+func (p *StandardStreamForwarding) ReadStream(ctx context.Context) error {
 	msg := make([]byte, config.StreamDataPayloadSize)
 
 	for {
@@ -86,9 +87,9 @@ func (p *StandardStreamForwarding) ReadStream(_ context.Context) error {
 			return p.handleReadError(err)
 		}
 
-		p.logger.Trace("Received message from stdin", "size", numBytes)
+		p.logger.Log(ctx, log.LevelTrace, "Received message from stdin", "size", numBytes)
 
-		if err = p.session.SendInputDataMessage(message.Output, msg[:numBytes]); err != nil {
+		if err = p.session.SendInputDataMessage(ctx, message.Output, msg[:numBytes]); err != nil {
 			return fmt.Errorf("sending input data message: %w", err)
 		}
 		// Sleep to process more data

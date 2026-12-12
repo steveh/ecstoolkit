@@ -1,13 +1,13 @@
 package session
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -59,7 +59,7 @@ func TestGetResumeSessionParams(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			s := &Session{ssmClient: newTestSSMClient(t, tc.status, tc.body), sessionID: "session-1", logger: log.NewMockLog()}
+			s := &Session{ssmClient: newTestSSMClient(t, tc.status, tc.body), sessionID: "session-1", logger: slog.New(slog.DiscardHandler)}
 
 			got, gotURL, err := s.getResumeSessionParams(t.Context())
 

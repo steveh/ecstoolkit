@@ -23,7 +23,7 @@ func TestSendFlagSendsTheFlagAsABigEndianPayload(t *testing.T) {
 		Run(func(args mock.Arguments) { sent, _ = args.Get(0).([]byte) }).
 		Return(nil)
 
-	err := dataChannel.SendFlag(message.TerminateSession)
+	err := dataChannel.SendFlag(t.Context(), message.TerminateSession)
 	require.NoError(t, err)
 
 	var got message.ClientMessage

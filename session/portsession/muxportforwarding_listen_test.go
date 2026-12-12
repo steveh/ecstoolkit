@@ -2,13 +2,13 @@ package portsession
 
 import (
 	"context"
+	"log/slog"
 	"net"
 	"os"
 	"strconv"
 	"testing"
 	"time"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/require"
 	"github.com/xtaci/smux"
 )
@@ -18,7 +18,7 @@ func TestHandleClientConnectionsReturnsListenerErrors(t *testing.T) {
 
 	p := &MuxPortForwarding{
 		portParameters: PortParameters{LocalConnectionType: "unix", LocalUnixSocket: t.TempDir() + "/missing/dir/socket"},
-		logger:         log.NewMockLog(),
+		logger:         slog.New(slog.DiscardHandler),
 	}
 
 	require.Error(t, p.handleClientConnections(context.Background()))
@@ -29,7 +29,7 @@ func TestHandleClientConnectionsEndsCleanlyWhenCancelled(t *testing.T) {
 
 	p := &MuxPortForwarding{
 		portParameters: PortParameters{LocalConnectionType: "tcp"},
-		logger:         log.NewMockLog(),
+		logger:         slog.New(slog.DiscardHandler),
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -70,7 +70,7 @@ func TestHandleClientConnectionsReturnsAnErrorWhenAConnectionFails(t *testing.T)
 	p := &MuxPortForwarding{
 		portParameters: PortParameters{LocalConnectionType: "unix", LocalUnixSocket: socket},
 		muxClient:      &MuxClient{conn: clientConn, session: muxSession},
-		logger:         log.NewMockLog(),
+		logger:         slog.New(slog.DiscardHandler),
 	}
 
 	done := make(chan error, 1)
@@ -108,7 +108,7 @@ func TestSetupTCPListenerUsesTheConfiguredPort(t *testing.T) {
 
 	p := &MuxPortForwarding{
 		portParameters: PortParameters{LocalPortNumber: port},
-		logger:         log.NewMockLog(),
+		logger:         slog.New(slog.DiscardHandler),
 	}
 
 	listener, err := p.setupTCPListener(context.Background())

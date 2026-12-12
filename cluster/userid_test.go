@@ -1,10 +1,10 @@
 package cluster
 
 import (
+	"log/slog"
 	"net/http"
 	"testing"
 
-	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -16,7 +16,7 @@ func TestGetUserID(t *testing.T) {
 		t.Parallel()
 
 		client, calls := newTestSTSClient(t, http.StatusOK)
-		c := &Cluster{stsClient: client, userID: "AIDACACHED", logger: log.NewMockLog()}
+		c := &Cluster{stsClient: client, userID: "AIDACACHED", logger: slog.New(slog.DiscardHandler)}
 
 		got, err := c.getUserID(t.Context())
 
@@ -29,7 +29,7 @@ func TestGetUserID(t *testing.T) {
 		t.Parallel()
 
 		client, calls := newTestSTSClient(t, http.StatusOK)
-		c := &Cluster{stsClient: client, logger: log.NewMockLog()}
+		c := &Cluster{stsClient: client, logger: slog.New(slog.DiscardHandler)}
 
 		got, err := c.getUserID(t.Context())
 		require.NoError(t, err)
@@ -45,7 +45,7 @@ func TestGetUserID(t *testing.T) {
 		t.Parallel()
 
 		client, _ := newTestSTSClient(t, http.StatusForbidden)
-		c := &Cluster{stsClient: client, logger: log.NewMockLog()}
+		c := &Cluster{stsClient: client, logger: slog.New(slog.DiscardHandler)}
 
 		got, err := c.getUserID(t.Context())
 
