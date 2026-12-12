@@ -362,6 +362,8 @@ func (c *Cluster) Deploy(ctx context.Context, serviceName string, taskDefinition
 }
 
 // GetFirstTaskARN returns the ARN of the first running task for a service.
+//
+//nomutant:all wiring only; the ARN choice and parsing is in firstTaskARN.
 func (c *Cluster) GetFirstTaskARN(ctx context.Context, serviceName string) (arn.ARN, error) {
 	c.logger.Debug("Listing tasks", "service", serviceName)
 
@@ -374,11 +376,16 @@ func (c *Cluster) GetFirstTaskARN(ctx context.Context, serviceName string) (arn.
 		return arn.ARN{}, fmt.Errorf("listing tasks: %w", err)
 	}
 
-	if len(listTasks.TaskArns) == 0 {
+	return firstTaskARN(listTasks.TaskArns)
+}
+
+// firstTaskARN parses the first of the task ARNs.
+func firstTaskARN(taskARNs []string) (arn.ARN, error) {
+	if len(taskARNs) == 0 {
 		return arn.ARN{}, ErrNoTasks
 	}
 
-	parsedARN, err := arn.Parse(listTasks.TaskArns[0])
+	parsedARN, err := arn.Parse(taskARNs[0])
 	if err != nil {
 		return arn.ARN{}, fmt.Errorf("parsing task ARN: %w", err)
 	}
