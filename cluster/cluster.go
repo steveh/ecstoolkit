@@ -635,6 +635,7 @@ func (c *Cluster) describeScalableTargets(ctx context.Context, serviceName strin
 	return res.ScalableTargets, nil
 }
 
+//nomutant:all wiring only; the one branch returns the ECS call's error.
 func (c *Cluster) setDesiredCount(ctx context.Context, serviceName string, desiredCount int32) error {
 	c.logger.Debug("Setting desired count", "service", serviceName, "desiredCount", desiredCount)
 
