@@ -158,7 +158,7 @@ func (c *WebSocketChannel) startPings(pingInterval time.Duration) {
 			return
 		}
 
-		if err := c.ping(); err != nil {
+		if err := c.ping(); err != nil { //nomutant:conditionals-negation only chooses whether to log
 			c.logger.Error("Error sending ping", "error", err)
 		}
 
