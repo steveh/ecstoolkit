@@ -213,6 +213,8 @@ func (c *Cluster) RunConsole(ctx context.Context, serviceName string, containerN
 }
 
 // DescribeTaskDefinition retrieves the task definition for a given family.
+//
+//nomutant:all wiring only; the one branch returns the ECS call's error.
 func (c *Cluster) DescribeTaskDefinition(ctx context.Context, family string) (*ecs.DescribeTaskDefinitionOutput, error) {
 	c.logger.Debug("Describing task definition", "family", family)
 
