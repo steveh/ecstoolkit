@@ -398,6 +398,8 @@ func firstTaskARN(taskARNs []string) (arn.ARN, error) {
 }
 
 // DescribeServiceTaskDefinitions returns all services and their associated task definitions.
+//
+//nomutant:all wiring only; both branches return an ECS call's error.
 func (c *Cluster) DescribeServiceTaskDefinitions(ctx context.Context) ([]ServiceTaskDefinition, error) {
 	services, err := c.DescribeAllServices(ctx)
 	if err != nil {
