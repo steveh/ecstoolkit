@@ -224,6 +224,8 @@ func (c *Cluster) DescribeTaskDefinition(ctx context.Context, family string) (*e
 }
 
 // ReplaceTaskDefinitionTag updates the image tag in a task definition.
+//
+//nomutant:all wiring only; the tag replacement is in replaceImageTags.
 func (c *Cluster) ReplaceTaskDefinitionTag(ctx context.Context, taskDefinitionARN arn.ARN, replacer func(repo, image, tag string) string) (arn.ARN, error) {
 	family, _, err := splitTaskDefinitionARN(taskDefinitionARN)
 	if err != nil {
@@ -238,15 +240,8 @@ func (c *Cluster) ReplaceTaskDefinitionTag(ctx context.Context, taskDefinitionAR
 	taskDefinition := describe.TaskDefinition
 	containerDefinitions := taskDefinition.ContainerDefinitions
 
-	for i, container := range containerDefinitions {
-		repo, image, tag, err := splitImage(*container.Image)
-		if err != nil {
-			return arn.ARN{}, fmt.Errorf("split image: %w", err)
-		}
-
-		replacement := replacer(repo, image, tag)
-
-		containerDefinitions[i].Image = aws.String(fmt.Sprintf("%s/%s:%s", repo, image, replacement))
+	if err := replaceImageTags(containerDefinitions, replacer); err != nil {
+		return arn.ARN{}, err
 	}
 
 	c.logger.Debug("Registering task definition", "family", family)
@@ -612,6 +607,22 @@ func (c *Cluster) setDesiredCount(ctx context.Context, serviceName string, desir
 		DesiredCount: aws.Int32(desiredCount),
 	}); err != nil {
 		return fmt.Errorf("updating desired count: %w", err)
+	}
+
+	return nil
+}
+
+// replaceImageTags sets each container's image tag to what replacer returns for it.
+func replaceImageTags(containers []ecstypes.ContainerDefinition, replacer func(repo, image, tag string) string) error {
+	for i, container := range containers {
+		repo, image, tag, err := splitImage(*container.Image)
+		if err != nil {
+			return fmt.Errorf("split image: %w", err)
+		}
+
+		replacement := replacer(repo, image, tag)
+
+		containers[i].Image = aws.String(fmt.Sprintf("%s/%s:%s", repo, image, replacement))
 	}
 
 	return nil
