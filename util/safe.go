@@ -15,14 +15,16 @@ var (
 	ErrOverflow = errors.New("value exceeds maximum limit for target type")
 )
 
-// SafeUint32 converts any integer type to uint32, returning an error if it would overflow.
+// SafeUint32 converts any integer type to uint32, clamping values above the uint32 range to math.MaxUint32.
+// It returns an error for a negative value.
 func SafeUint32[T ~int | ~int32 | ~int64 | ~uint | ~uint32 | ~uint64](value T) (uint32, error) {
 	if value < 0 {
 		return 0, fmt.Errorf("%w: cannot convert negative value %d to unsigned integer", ErrNegativeValue, value)
 	}
 
-	if int(value) > math.MaxUint32 {
-		return 0, fmt.Errorf("%w: value %d exceeds uint32 range", ErrOverflow, value)
+	// value is not negative, so uint64 holds it without wrapping.
+	if uint64(value) > math.MaxUint32 { //nomutant:conditionals-boundary at MaxUint32 both branches return MaxUint32
+		return math.MaxUint32, nil
 	}
 
 	return uint32(value), nil

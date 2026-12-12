@@ -21,7 +21,7 @@ func TestSafeUint32(t *testing.T) {
 		{name: "converts zero", value: 0, want: 0},
 		{name: "converts the largest uint32", value: math.MaxUint32, want: math.MaxUint32},
 		{name: "rejects a negative value", value: -1, wantErr: util.ErrNegativeValue},
-		{name: "rejects a value above the uint32 range", value: math.MaxUint32 + 1, wantErr: util.ErrOverflow},
+		{name: "clamps a value above the uint32 range", value: math.MaxUint32 + 1, want: math.MaxUint32},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,6 +33,15 @@ func TestSafeUint32(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+
+	t.Run("clamps a uint64 too large for an int", func(t *testing.T) {
+		t.Parallel()
+
+		got, err := util.SafeUint32(uint64(1) << 63)
+
+		require.NoError(t, err)
+		assert.Equal(t, uint32(math.MaxUint32), got)
+	})
 }
 
 func TestSafeInt32(t *testing.T) {
