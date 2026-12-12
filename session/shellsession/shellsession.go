@@ -146,6 +146,8 @@ func (s *ShellSession) Stop() error {
 }
 
 // HandleControlSignals handles control signals when given by user.
+//
+//nomutant:all wiring only; the response to a signal is in forwardSignal.
 func (s *ShellSession) HandleControlSignals(ctx context.Context) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, sessionutil.ControlSignals...)
@@ -155,13 +157,25 @@ func (s *ShellSession) HandleControlSignals(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case sig := <-signals:
-			if b, ok := sessionutil.SignalsByteMap[sig]; ok {
-				if err := s.session.SendInputDataMessage(message.Output, []byte{b}); err != nil {
-					return fmt.Errorf("sending control signal: %w", err)
-				}
+			if err := s.forwardSignal(sig); err != nil {
+				return err
 			}
 		}
 	}
+}
+
+// forwardSignal sends the terminal byte for a control signal to the agent, and ignores other signals.
+func (s *ShellSession) forwardSignal(sig os.Signal) error {
+	b, ok := sessionutil.SignalsByteMap[sig]
+	if !ok {
+		return nil
+	}
+
+	if err := s.session.SendInputDataMessage(message.Output, []byte{b}); err != nil {
+		return fmt.Errorf("sending control signal: %w", err)
+	}
+
+	return nil
 }
 
 // handleTerminalResize checks size of terminal every 500ms and sends size data.
