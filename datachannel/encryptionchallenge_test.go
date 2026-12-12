@@ -49,6 +49,22 @@ func TestHandleEncryptionChallengeRequest(t *testing.T) {
 		assert.Equal(t, []byte("to agent"), resp.Challenge)
 	})
 
+	t.Run("reports a failure to send the response", func(t *testing.T) {
+		t.Parallel()
+
+		mockWsChannel := &communicatorMocks.IWebSocketChannel{}
+		dataChannel := getDataChannel(t, mockWsChannel)
+
+		encrypter := &mocks.IEncrypter{}
+		encrypter.On("Decrypt", mock.Anything).Return([]byte("plain"), nil)
+		encrypter.On("Encrypt", mock.Anything).Return([]byte("to agent"), nil)
+		dataChannel.encryption = encrypter
+
+		mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(errMock)
+
+		require.ErrorIs(t, dataChannel.handleEncryptionChallengeRequest(challengeMessage(t, []byte("from agent"))), errMock)
+	})
+
 	t.Run("reports a payload that is not a challenge", func(t *testing.T) {
 		t.Parallel()
 
