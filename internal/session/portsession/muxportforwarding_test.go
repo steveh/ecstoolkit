@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net"
 	"testing"
-	"time"
 
 	"github.com/steveh/ecstoolkit/internal/message"
 	"github.com/stretchr/testify/assert"
@@ -71,7 +70,7 @@ func TestReadStream(t *testing.T) {
 		close(done)
 	}()
 
-	time.Sleep(time.Second)
+	<-done
 
 	deserializedMsg := &message.ClientMessage{}
 	err := deserializedMsg.DeserializeClientMessage(actualPayload)
