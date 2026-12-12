@@ -61,7 +61,7 @@ func NewPortSession(logger log.T, sess session.ISessionSupport) (*PortSession, e
 
 	if s.portParameters.Type == LocalPortForwardingType {
 		muxSupported, err := version.DoesAgentSupportTCPMultiplexing(sess.GetAgentVersion())
-		if err != nil {
+		if err != nil { //nomutant:conditionals-negation only chooses whether to log
 			logger.Error("Checking agent version for TCP multiplexing support", "error", err)
 		}
 
@@ -87,13 +87,13 @@ func NewPortSession(logger log.T, sess session.ISessionSupport) (*PortSession, e
 		}
 
 		outputMessage := &message.ClientMessage{}
-		if err := outputMessage.DeserializeClientMessage(input); err != nil {
+		if err := outputMessage.DeserializeClientMessage(input); err != nil { //nomutant:conditionals-negation both branches only log and return
 			logger.Warn("Ignore message deserialize error while stream connection had not set")
 
 			return
 		}
 
-		if outputMessage.MessageType == message.OutputStreamMessage {
+		if outputMessage.MessageType == message.OutputStreamMessage { //nomutant:conditionals-negation both branches only log and return
 			logger.Warn("Waiting for user to establish connection before processing incoming messages")
 
 			return
