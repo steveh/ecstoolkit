@@ -45,7 +45,7 @@ func TestWebsocketUtilOpenCloseConnection(t *testing.T) {
 	log := log.NewMockLog()
 
 	ws := websocketutil.NewWebsocketUtil(log, nil)
-	conn, _ := ws.OpenConnection(u.String())
+	conn, _ := ws.OpenConnection(u.String(), nil)
 	assert.NotNil(t, conn, "Open connection failed.")
 
 	err := ws.CloseConnection(conn)
@@ -62,7 +62,7 @@ func TestWebsocketUtilOpenConnectionInvalidUrl(t *testing.T) {
 	log := log.NewMockLog()
 
 	ws := websocketutil.NewWebsocketUtil(log, nil)
-	conn, _ := ws.OpenConnection("InvalidUrl")
+	conn, _ := ws.OpenConnection("InvalidUrl", nil)
 	assert.Nil(t, conn, "Open connection failed.")
 
 	err := ws.CloseConnection(conn)
@@ -79,7 +79,7 @@ func TestSendMessage(t *testing.T) {
 	log := log.NewMockLog()
 
 	ws := websocketutil.NewWebsocketUtil(log, nil)
-	conn, _ := ws.OpenConnection(u.String())
+	conn, _ := ws.OpenConnection(u.String(), nil)
 	assert.NotNil(t, conn, "Open connection failed.")
 
 	if err := conn.WriteMessage(websocket.TextMessage, []byte("testing")); err != nil {

@@ -59,15 +59,19 @@ type Executor struct {
 	ecsClient *ecs.Client
 	kmsClient *kms.Client
 	ssmClient *ssm.Client
+	signer    *communicator.Signer
 	logger    log.T
 }
 
 // NewExecutor creates a new Executor instance with the provided AWS clients and logger.
 func NewExecutor(ecsClient *ecs.Client, kmsClient *kms.Client, ssmClient *ssm.Client, logger log.T) *Executor {
+	ssmOptions := ssmClient.Options()
+
 	return &Executor{
 		ecsClient: ecsClient,
 		kmsClient: kmsClient,
 		ssmClient: ssmClient,
+		signer:    &communicator.Signer{Region: ssmOptions.Region, Credentials: ssmOptions.Credentials},
 		logger:    logger,
 	}
 }
@@ -170,7 +174,7 @@ func (e *Executor) newSession(targetID string, sessionIDPtr, streamURLPtr, token
 		return nil, fmt.Errorf("generate UUID: %w", err)
 	}
 
-	wsChannel, err := communicator.NewWebSocketChannel(streamURL, aws.ToString(tokenValue), e.logger)
+	wsChannel, err := communicator.NewWebSocketChannel(streamURL, aws.ToString(tokenValue), e.signer, e.logger)
 	if err != nil {
 		return nil, fmt.Errorf("creating websocket channel: %w", err)
 	}

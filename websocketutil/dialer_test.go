@@ -24,7 +24,7 @@ func TestNewWebsocketUtilUsesTheGivenDialer(t *testing.T) {
 	}
 
 	ws := websocketutil.NewWebsocketUtil(log.NewMockLog(), dialer)
-	conn, err := ws.OpenConnection("ws://example.invalid/")
+	conn, err := ws.OpenConnection("ws://example.invalid/", nil)
 
 	require.ErrorIs(t, err, errDial)
 	require.Nil(t, conn)

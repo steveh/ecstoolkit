@@ -63,7 +63,7 @@ func TestWebSocketChannel_GetChannelToken(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	channel, err := NewWebSocketChannel(defaultStreamURL, defaultChannelToken, log)
+	channel, err := NewWebSocketChannel(defaultStreamURL, defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	token := channel.GetChannelToken()
@@ -77,7 +77,7 @@ func TestWebSocketChannel_SetChannelToken(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	channel, err := NewWebSocketChannel(defaultStreamURL, "other", log)
+	channel, err := NewWebSocketChannel(defaultStreamURL, "other", nil, log)
 	require.NoError(t, err)
 
 	channel.SetChannelToken(defaultChannelToken)
@@ -87,7 +87,7 @@ func TestWebSocketChannel_SetChannelToken(t *testing.T) {
 func TestWebSocketChannel_SetStreamURL(t *testing.T) {
 	t.Parallel()
 
-	channel, err := NewWebSocketChannel("wss://example.invalid/old", defaultChannelToken, log.NewMockLog())
+	channel, err := NewWebSocketChannel("wss://example.invalid/old", defaultChannelToken, nil, log.NewMockLog())
 	require.NoError(t, err)
 
 	channel.SetStreamURL(defaultStreamURL)
@@ -101,7 +101,7 @@ func TestWebSocketChannel_GetStreamURL(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	channel, err := NewWebSocketChannel(defaultStreamURL, defaultChannelToken, log)
+	channel, err := NewWebSocketChannel(defaultStreamURL, defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	url := channel.GetStreamURL()
@@ -115,7 +115,7 @@ func TestNewWebSocketChannel(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	channel, err := NewWebSocketChannel(defaultStreamURL, defaultChannelToken, log)
+	channel, err := NewWebSocketChannel(defaultStreamURL, defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	assert.Equal(t, defaultStreamURL, channel.GetStreamURL())
@@ -133,7 +133,7 @@ func TestOpenCloseWebSocketChannel(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log)
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	err = websocketchannel.Open()
@@ -157,7 +157,7 @@ func TestReadWriteTextToWebSocketChannel(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log)
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	// Open the websocket connection
@@ -199,7 +199,7 @@ func TestReadWriteBinaryToWebSocketChannel(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log)
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	// Open the websocket connection
@@ -246,7 +246,7 @@ func TestMultipleReadWriteWebSocketChannel(t *testing.T) {
 
 	var message2Received atomic.Bool
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log)
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	// Open the websocket connection
@@ -305,7 +305,7 @@ func TestWebSocketChannel_ReadMessage(t *testing.T) {
 
 	log := log.NewMockLog()
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log)
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
 	require.NoError(t, err)
 
 	// Open the websocket connection
@@ -343,7 +343,7 @@ func TestSendMessageRejectsOnlyEmptyInput(t *testing.T) {
 
 	u.Scheme = "ws"
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log.NewMockLog())
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log.NewMockLog())
 	require.NoError(t, err)
 	require.NoError(t, websocketchannel.Open())
 
@@ -368,7 +368,7 @@ func TestPing(t *testing.T) {
 
 	u.Scheme = "ws"
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log.NewMockLog())
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log.NewMockLog())
 	require.NoError(t, err)
 	require.NoError(t, websocketchannel.Open())
 

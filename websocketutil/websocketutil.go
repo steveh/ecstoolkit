@@ -4,6 +4,7 @@ package websocketutil
 import (
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/gorilla/websocket"
 	"github.com/steveh/ecstoolkit/log"
@@ -14,7 +15,7 @@ var ErrNil = errors.New("websocket is nil")
 
 // IWebsocketUtil is the interface for the websocketutil.
 type IWebsocketUtil interface {
-	OpenConnection(url string) (*websocket.Conn, error)
+	OpenConnection(url string, header http.Header) (*websocket.Conn, error)
 	CloseConnection(ws websocket.Conn) error
 }
 
@@ -43,11 +44,11 @@ func NewWebsocketUtil(logger log.T, dialerInput *websocket.Dialer) *WebsocketUti
 	return websocketUtil
 }
 
-// OpenConnection opens a websocket connection provided an input url.
-func (u *WebsocketUtil) OpenConnection(url string) (*websocket.Conn, error) {
+// OpenConnection opens a websocket connection provided an input url and optional request headers.
+func (u *WebsocketUtil) OpenConnection(url string, header http.Header) (*websocket.Conn, error) {
 	u.log.Debug("Opening websocket connection", "url", url)
 
-	conn, _, err := u.dialer.Dial(url, nil)
+	conn, _, err := u.dialer.Dial(url, header) //nolint:bodyclose // gorilla documents that the response body needs no closing
 	if err != nil {
 		u.log.Error("dialing websocket", "error", err.Error())
 

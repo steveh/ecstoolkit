@@ -2,6 +2,7 @@
 package communicator
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -30,14 +31,16 @@ type WebSocketChannel struct {
 	writeLock    sync.Mutex
 	connection   *websocket.Conn
 	channelToken string
+	signer       *Signer
 	logger       log.T
 }
 
-// NewWebSocketChannel creates a WebSocketChannel.
-func NewWebSocketChannel(channelURL string, channelToken string, logger log.T) (*WebSocketChannel, error) {
+// NewWebSocketChannel creates a WebSocketChannel. A nil signer dials unsigned.
+func NewWebSocketChannel(channelURL string, channelToken string, signer *Signer, logger log.T) (*WebSocketChannel, error) {
 	return &WebSocketChannel{
 		channelToken: channelToken,
 		channelURL:   channelURL,
+		signer:       signer,
 		logger:       logger.With("subsystem", "WebSocketChannel"),
 	}, nil
 }
@@ -104,7 +107,13 @@ func (c *WebSocketChannel) Close() error {
 
 // Open upgrades the http connection to a websocket connection.
 func (c *WebSocketChannel) Open() error {
-	ws, err := websocketutil.NewWebsocketUtil(c.logger, nil).OpenConnection(c.channelURL)
+	// Retrieved on every open, so a reconnect signs with fresh credentials.
+	header, err := c.signer.header(context.Background(), c.channelURL)
+	if err != nil {
+		return fmt.Errorf("signing websocket dial: %w", err)
+	}
+
+	ws, err := websocketutil.NewWebsocketUtil(c.logger, nil).OpenConnection(c.channelURL, header)
 	if err != nil {
 		return fmt.Errorf("opening websocket connection: %w", err)
 	}

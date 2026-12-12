@@ -59,7 +59,7 @@ func TestReadMessageRetriesUntilTheRetryLimit(t *testing.T) {
 
 	var logs lockedBuffer
 
-	channel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log.NewSlogger(slog.New(slog.NewTextHandler(&logs, nil))))
+	channel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log.NewSlogger(slog.New(slog.NewTextHandler(&logs, nil))))
 	require.NoError(t, err)
 	require.NoError(t, channel.Open())
 
