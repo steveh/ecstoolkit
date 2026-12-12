@@ -553,7 +553,7 @@ func (c *DataChannel) establishSessionType(ctx context.Context, timeoutHandler T
 // reconnect calls ResumeSession API to reconnect datachannel when connection is lost.
 func (c *DataChannel) reconnect() error {
 	var err error
-	if err = c.Close(); err != nil {
+	if err = c.Close(); err != nil { //nomutant:conditionals-negation only chooses whether to log
 		c.logger.Warn("Closing datachannel failed", "error", err)
 	}
 
