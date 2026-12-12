@@ -79,23 +79,15 @@ func NewFromConfig(cfg aws.Config, logger log.T) *Executor {
 }
 
 // PortForwardSession starts a port forwarding session with the provided options.
+//
+//nomutant:all wiring only; the document choice is in portForwardDocument.
 func (e *Executor) PortForwardSession(ctx context.Context, options *PortForwardSessionOptions) error {
 	targetID, err := buildTargetID(options.ClusterName, options.TaskARN, options.ContainerRuntimeID)
 	if err != nil {
 		return err
 	}
 
-	documentName := "AWS-StartPortForwardingSession"
-
-	params := map[string][]string{
-		"portNumber":      {strconv.Itoa(options.PortNumber)},
-		"localPortNumber": {strconv.Itoa(options.LocalPortNumber)},
-	}
-
-	if options.Host != "" {
-		documentName = "AWS-StartPortForwardingSessionToRemoteHost"
-		params["host"] = []string{options.Host}
-	}
+	documentName, params := portForwardDocument(options)
 
 	e.logger.Debug("Starting port forwarding session", "taskARN", options.TaskARN, "containerRuntimeID", options.ContainerRuntimeID, "documentName", documentName, "port", options.PortNumber, "localPort", options.LocalPortNumber, "host", options.Host)
 
@@ -227,6 +219,22 @@ func (e *Executor) initSession(ctx context.Context, sess *session.Session) error
 	}
 
 	return nil
+}
+
+// portForwardDocument returns the SSM document and its parameters for a port forwarding session.
+func portForwardDocument(options *PortForwardSessionOptions) (string, map[string][]string) {
+	params := map[string][]string{
+		"portNumber":      {strconv.Itoa(options.PortNumber)},
+		"localPortNumber": {strconv.Itoa(options.LocalPortNumber)},
+	}
+
+	if options.Host == "" {
+		return "AWS-StartPortForwardingSession", params
+	}
+
+	params["host"] = []string{options.Host}
+
+	return "AWS-StartPortForwardingSessionToRemoteHost", params
 }
 
 func buildTargetID(clusterName, taskARN, containerRuntimeID string) (string, error) {
