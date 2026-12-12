@@ -189,6 +189,7 @@ func (e *Executor) newSession(targetID, sessionID, streamURL, tokenValue string)
 	return sess, nil
 }
 
+//nomutant:all wiring only; the plugin choice is in newSessionPlugin and the error handling in handlersError.
 func (e *Executor) initSession(ctx context.Context, sess *session.Session) error {
 	e.logger.Debug("Opening data channel")
 
@@ -197,30 +198,48 @@ func (e *Executor) initSession(ctx context.Context, sess *session.Session) error
 		return fmt.Errorf("opening data channel: %w", err)
 	}
 
-	var sessionSubType session.ISessionPlugin
-
 	e.logger.Debug("Initializing session", "sessionType", sessionType)
+
+	sessionSubType, err := newSessionPlugin(e.logger, sess, sessionType)
+	if err != nil {
+		return err
+	}
+
+	return handlersError(sessionSubType.SetSessionHandlers(ctx))
+}
+
+// newSessionPlugin returns the plugin for a session type.
+//
+//nolint:ireturn // the plugin type depends on the session type
+func newSessionPlugin(logger log.T, sess session.ISessionSupport, sessionType string) (session.ISessionPlugin, error) {
+	var (
+		plugin session.ISessionPlugin
+		err    error
+	)
 
 	switch sessionType {
 	case config.ShellPluginName:
-		sessionSubType, err = shellsession.NewShellSession(e.logger, sess)
+		plugin, err = shellsession.NewShellSession(logger, sess)
 	case config.PortPluginName:
-		sessionSubType, err = portsession.NewPortSession(e.logger, sess)
+		plugin, err = portsession.NewPortSession(logger, sess)
 	default:
-		return fmt.Errorf("%w: %s", ErrInvalidSessionType, sessionType)
+		return nil, fmt.Errorf("%w: %s", ErrInvalidSessionType, sessionType)
 	}
 
 	if err != nil {
-		return fmt.Errorf("creating session subtype: %w", err)
+		return nil, fmt.Errorf("creating session subtype: %w", err)
 	}
 
-	if err := sessionSubType.SetSessionHandlers(ctx); err != nil {
-		if !errors.Is(err, net.ErrClosed) {
-			return fmt.Errorf("ending with error: %w", err)
-		}
+	return plugin, nil
+}
+
+// handlersError returns the error a session's handlers ended with, ignoring a closed connection.
+func handlersError(err error) error {
+	if err == nil || errors.Is(err, net.ErrClosed) {
+		return nil
 	}
 
-	return nil
+	return fmt.Errorf("ending with error: %w", err)
 }
 
 // portForwardDocument returns the SSM document and its parameters for a port forwarding session.
