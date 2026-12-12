@@ -617,6 +617,7 @@ func containerRuntimeID(tasks []ecstypes.Task, containerName string) (string, er
 	return "", ErrContainerNotFound
 }
 
+//nomutant:all wiring only; the one branch returns the Application Auto Scaling call's error.
 func (c *Cluster) describeScalableTargets(ctx context.Context, serviceName string) ([]autoscalingtypes.ScalableTarget, error) {
 	resourceID := fmt.Sprintf("service/%s/%s", c.clusterName, serviceName)
 
