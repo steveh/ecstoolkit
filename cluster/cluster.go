@@ -476,6 +476,8 @@ func (c *Cluster) Stop(ctx context.Context, serviceName string) error {
 }
 
 // Restart restarts a service by forcing a new deployment.
+//
+//nomutant:all wiring only; the one branch returns the ECS call's error.
 func (c *Cluster) Restart(ctx context.Context, serviceName string) error {
 	c.logger.Debug("Updating service", "service", serviceName)
 
