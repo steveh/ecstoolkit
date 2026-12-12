@@ -58,17 +58,16 @@ type Target struct {
 	ContainerName string
 }
 
-// IO is where a session reads input, writes output and gets control signals.
-// The zero value uses os.Stdin, os.Stdout and signal.Notify.
+// IO is where a session reads input and writes output.
+// The zero value uses os.Stdin and os.Stdout.
 type IO struct {
-	Stdin   io.Reader
-	Stdout  io.Writer
-	Signals <-chan os.Signal
+	Stdin  io.Reader
+	Stdout io.Writer
 }
 
 // streams returns o with os.Stdin and os.Stdout in place of a nil reader or writer.
 func (o IO) streams() sessionutil.IO {
-	streams := sessionutil.IO{Stdin: o.Stdin, Stdout: o.Stdout, Signals: o.Signals}
+	streams := sessionutil.IO{Stdin: o.Stdin, Stdout: o.Stdout}
 
 	if streams.Stdin == nil {
 		streams.Stdin = os.Stdin
@@ -328,7 +327,7 @@ func newSessionPlugin(logger *slog.Logger, sess session.ISessionSupport, session
 	case config.ShellPluginName:
 		plugin, err = shellsession.NewShellSession(logger, sess, streams)
 	case config.PortPluginName:
-		plugin, err = portsession.NewPortSession(logger, sess, streams.Signals)
+		plugin, err = portsession.NewPortSession(logger, sess)
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrInvalidSessionType, sessionType)
 	}

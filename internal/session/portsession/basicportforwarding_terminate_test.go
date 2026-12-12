@@ -55,18 +55,18 @@ func TestBasicPortForwardingTerminate(t *testing.T) {
 			wantFlags: []message.PayloadTypeFlag{message.TerminateSession}, wantClosed: true,
 		},
 		{
-			name: "stops when the terminate flag cannot be sent", agentVersion: newAgent, flagErr: errFlagFailed,
-			wantFlags: []message.PayloadTypeFlag{message.TerminateSession}, wantErr: errFlagFailed,
+			name: "closes the stream when the terminate flag cannot be sent", agentVersion: newAgent, flagErr: errFlagFailed,
+			wantFlags: []message.PayloadTypeFlag{message.TerminateSession}, wantClosed: true, wantErr: errFlagFailed,
 		},
 		{
 			name: "returns a failure to close the stream", agentVersion: newAgent, closeErr: errCloseFailed,
 			wantFlags: []message.PayloadTypeFlag{message.TerminateSession}, wantClosed: true, wantErr: errCloseFailed,
 		},
-		{name: "terminates the session on an old agent", agentVersion: oldAgent, wantTerminated: 1},
-		{name: "terminates the session when the agent version is invalid", agentVersion: "invalid", wantTerminated: 1},
+		{name: "terminates the session and closes the stream on an old agent", agentVersion: oldAgent, wantTerminated: 1, wantClosed: true},
+		{name: "terminates the session when the agent version is invalid", agentVersion: "invalid", wantTerminated: 1, wantClosed: true},
 		{
-			name: "returns a failure to terminate the session", agentVersion: oldAgent, terminateErr: errTerminateFailed,
-			wantTerminated: 1, wantErr: errTerminateFailed,
+			name: "closes the stream when the session cannot be terminated", agentVersion: oldAgent, terminateErr: errTerminateFailed,
+			wantTerminated: 1, wantClosed: true, wantErr: errTerminateFailed,
 		},
 	}
 	for _, tc := range tests {

@@ -5,11 +5,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"os"
 	"sync"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/steveh/ecstoolkit/internal/datachannel"
 	"github.com/steveh/ecstoolkit/internal/message"
@@ -97,24 +94,5 @@ func TestShellSessionStreams(t *testing.T) {
 
 		assert.Equal(t, [][]byte{[]byte(`{"cols":300,"rows":100}`)}, sess.recorded())
 		assert.NotContains(t, logs.String(), "level=ERROR")
-	})
-
-	t.Run("forwards an injected signal to the agent", func(t *testing.T) {
-		t.Parallel()
-
-		signals := make(chan os.Signal, 1)
-		s, sess := newStreamsShellSession(t, sessionutil.IO{Stdin: &bytes.Buffer{}, Stdout: io.Discard, Signals: signals})
-
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-
-		go func() { done <- s.HandleControlSignals(ctx) }()
-
-		signals <- syscall.SIGINT
-
-		require.Eventually(t, func() bool { return len(sess.recorded()) == 1 }, time.Second, 10*time.Millisecond)
-		cancel()
-		require.NoError(t, <-done)
-		assert.Equal(t, [][]byte{{'\003'}}, sess.recorded())
 	})
 }

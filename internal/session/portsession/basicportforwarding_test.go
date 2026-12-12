@@ -4,90 +4,11 @@ import (
 	"context"
 	"log/slog"
 	"net"
-	"os"
-	"os/signal"
-	"sync/atomic"
-	"syscall"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
-
-// This test passes ctrl+c signal which blocks running of all other tests.
-//
-//nolint:paralleltest // uses signal handling
-func TestSetSessionHandlers(t *testing.T) {
-	out, in := net.Pipe()
-	defer func() {
-		if err := out.Close(); err != nil {
-			t.Logf("Error closing out: %v", err)
-		}
-	}()
-	defer func() {
-		if err := in.Close(); err != nil {
-			t.Logf("Error closing in: %v", err)
-		}
-	}()
-
-	var counter atomic.Int32
-
-	countTimes := func() error { //nolint:unparam
-		counter.Add(1)
-
-		return nil
-	}
-
-	mockLogger := slog.New(slog.DiscardHandler)
-
-	mockWsChannel := getMockWsChannel()
-	mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).
-		Return(countTimes())
-
-	mockSession := getSessionMock(t, mockWsChannel)
-
-	portForwarding := NewBasicPortForwarding(mockSession, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
-	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
-		return in, nil
-	}
-
-	portSession := PortSession{
-		session:         mockSession,
-		portParameters:  PortParameters{PortNumber: "22", Type: LocalPortForwardingType},
-		portSessionType: portForwarding,
-		logger:          mockLogger,
-	}
-	signalCh := make(chan os.Signal, 1)
-
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-
-		if _, err := out.Write([]byte("testing123")); err != nil {
-			mockLogger.Info("Write error", "error", err)
-		}
-	}()
-
-	go func() {
-		signal.Notify(signalCh, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP)
-
-		process, _ := os.FindProcess(os.Getpid())
-		if err := process.Signal(syscall.SIGINT); err != nil {
-			t.Logf("Error sending signal: %v", err)
-		}
-
-		if err := portSession.SetSessionHandlers(context.TODO()); err != nil {
-			t.Logf("Error setting session handlers: %v", err)
-		}
-	}()
-
-	time.Sleep(time.Second)
-	assert.Equal(t, syscall.SIGINT, <-signalCh)
-	// Verify expectations
-	assert.GreaterOrEqual(t, counter.Load(), int32(1), "Expected at least one message to be sent")
-	mockWsChannel.AssertExpectations(t)
-}
 
 func TestStartSessionTCPLocalPortFromDocument(t *testing.T) {
 	t.Parallel()
@@ -98,7 +19,7 @@ func TestStartSessionTCPLocalPortFromDocument(t *testing.T) {
 
 	sess := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
+	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return nil, errAcceptFailed
 	}
@@ -126,7 +47,7 @@ func TestStartSessionTCPAcceptFailed(t *testing.T) {
 
 	sess := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
+	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return nil, connErr
 	}
@@ -150,7 +71,7 @@ func TestStartSessionTCPConnectFailed(t *testing.T) {
 
 	sess := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
+	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return nil, listenerError
 	}

@@ -18,7 +18,7 @@ func TestNewPortSessionRejectsOtherPortTypes(t *testing.T) {
 
 	sess := getSessionMock(t, getMockWsChannel())
 
-	_, err := NewPortSession(slog.New(slog.DiscardHandler), sess, nil)
+	_, err := NewPortSession(slog.New(slog.DiscardHandler), sess)
 
 	require.ErrorIs(t, err, ErrUnsupportedPortType)
 }
@@ -39,7 +39,7 @@ func TestInitializePortSessionForPortForwardingWithOldAgent(t *testing.T) {
 	mockWsChannel := getMockWsChannel()
 
 	sess := getSessionMockWithParams(t, mockWsChannel, portParameters, "2.2.0.0")
-	portSession, err := NewPortSession(mockLogger, sess, nil)
+	portSession, err := NewPortSession(mockLogger, sess)
 	require.NoError(t, err, "Initialize port session")
 
 	mockWsChannel.AssertExpectations(t)
@@ -63,7 +63,7 @@ func TestInitializePortSessionForPortForwarding(t *testing.T) {
 	mockWsChannel := getMockWsChannel()
 
 	sess := getSessionMockWithParams(t, mockWsChannel, portParameters, "3.1.0.0")
-	portSession, err := NewPortSession(mockLogger, sess, nil)
+	portSession, err := NewPortSession(mockLogger, sess)
 	require.NoError(t, err, "Initialize port session")
 
 	mockWsChannel.AssertExpectations(t)

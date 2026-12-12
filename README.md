@@ -32,7 +32,9 @@ Three packages are public. Everything else is under `internal/`.
 | `executor` | Open a shell or forward a port to a container in a running task, and wait for its Execute Command agent.                         |
 | `log`      | The `slog` levels the toolkit logs at, including `LevelTrace`.                                                                   |
 
-`cluster` and `executor` do not depend on each other. Both take an `aws.Config` and a `*slog.Logger`. A session reads input, writes output and takes control signals from `executor.IO`; its zero value uses `os.Stdin`, `os.Stdout` and `signal.Notify`.
+`cluster` and `executor` do not depend on each other. Both take an `aws.Config` and a `*slog.Logger`. A session reads input and writes output through `executor.IO`; its zero value uses `os.Stdin` and `os.Stdout`.
+
+The toolkit installs no signal handlers. To end a session, cancel the context passed to `Shell` or `PortForward`: the session ends the remote session and the call returns `ctx.Err()`. To end it on Ctrl-C, pass a context from `signal.NotifyContext`. A shell with a terminal on stdin runs in raw mode, so Ctrl-C reaches the remote process as input rather than as a signal.
 
 See [usage_test.go](usage_test.go) for examples.
 

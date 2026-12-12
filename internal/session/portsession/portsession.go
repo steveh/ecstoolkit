@@ -6,15 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 
 	"github.com/steveh/ecstoolkit/internal/config"
 	"github.com/steveh/ecstoolkit/internal/jsonutil"
 	"github.com/steveh/ecstoolkit/internal/message"
 	"github.com/steveh/ecstoolkit/internal/session"
+	"github.com/steveh/ecstoolkit/internal/session/sessionutil"
 	"github.com/steveh/ecstoolkit/internal/version"
 	"github.com/steveh/ecstoolkit/log"
-	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -35,7 +34,7 @@ var _ session.ISessionPlugin = (*PortSession)(nil)
 // IPortSession defines the interface for port session operations.
 type IPortSession interface {
 	IsStreamNotSet() (status bool)
-	HandleControlSignals(ctx context.Context) (err error)
+	terminate(ctx context.Context) (err error)
 	InitializeStreams(ctx context.Context, agentVersion string) (err error)
 	ReadStream(ctx context.Context) (err error)
 	WriteStream(outputMessage message.ClientMessage) (err error)
@@ -54,8 +53,8 @@ type PortParameters struct {
 // ErrUnsupportedPortType is returned for a session whose port type is not LocalPortForwarding.
 var ErrUnsupportedPortType = errors.New("unsupported port session type")
 
-// NewPortSession initializes a new port session. A nil signals channel means the session listens for control signals.
-func NewPortSession(logger *slog.Logger, sess session.ISessionSupport, signals <-chan os.Signal) (*PortSession, error) {
+// NewPortSession initializes a new port session.
+func NewPortSession(logger *slog.Logger, sess session.ISessionSupport) (*PortSession, error) {
 	s := &PortSession{
 		session: sess,
 		logger:  logger.With("subsystem", "PortSession"),
@@ -76,10 +75,10 @@ func NewPortSession(logger *slog.Logger, sess session.ISessionSupport, signals <
 
 	if muxSupported {
 		logger.Debug("Using TCP multiplexing port session")
-		s.portSessionType = NewMuxPortForwarding(sess, s.portParameters, logger, signals)
+		s.portSessionType = NewMuxPortForwarding(sess, s.portParameters, logger)
 	} else {
 		logger.Debug("Using basic port session")
-		s.portSessionType = NewBasicPortForwarding(sess, s.portParameters, logger, signals)
+		s.portSessionType = NewBasicPortForwarding(sess, s.portParameters, logger)
 	}
 
 	sess.RegisterOutputStreamHandler(s.ProcessStreamMessagePayload, true)
@@ -126,19 +125,10 @@ func (s *PortSession) Stop() error {
 	return nil
 }
 
-// SetSessionHandlers redirects inputStream/outputStream data to datachannel.
+// SetSessionHandlers redirects inputStream/outputStream data to datachannel. Cancelling ctx
+// ends the remote session and returns ctx.Err().
 func (s *PortSession) SetSessionHandlers(ctx context.Context) error {
-	eg, ctx := errgroup.WithContext(ctx)
-
-	eg.Go(func() error {
-		if err := s.portSessionType.HandleControlSignals(ctx); err != nil {
-			return fmt.Errorf("handling control signals: %w", err)
-		}
-
-		return nil
-	})
-
-	eg.Go(func() error {
+	return sessionutil.EndOnCancel(ctx, func() error {
 		if err := s.portSessionType.InitializeStreams(ctx, s.session.GetAgentVersion()); err != nil {
 			return fmt.Errorf("initializing streams: %w", err)
 		}
@@ -148,13 +138,7 @@ func (s *PortSession) SetSessionHandlers(ctx context.Context) error {
 		}
 
 		return nil
-	})
-
-	if err := eg.Wait(); err != nil {
-		return fmt.Errorf("waiting for goroutine group: %w", err)
-	}
-
-	return nil
+	}, s.portSessionType.terminate)
 }
 
 // ProcessStreamMessagePayload writes messages received on datachannel to stdout.

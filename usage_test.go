@@ -3,6 +3,8 @@ package ecstoolkit
 import (
 	"context"
 	"log/slog"
+	"os"
+	"os/signal"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -21,7 +23,10 @@ func exampleTarget() executor.Target {
 
 //nolint:testableexamples // needs AWS credentials, so it has no Output to check
 func Example_shell() {
-	ctx := context.Background()
+	// Cancelling ctx ends the session; here Ctrl-C cancels it.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
 	cfg, _ := config.LoadDefaultConfig(ctx)
 
 	exec := executor.New(cfg, slog.Default())
@@ -34,7 +39,9 @@ func Example_shell() {
 
 //nolint:testableexamples // needs AWS credentials, so it has no Output to check
 func Example_portForward() {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
 	cfg, _ := config.LoadDefaultConfig(ctx)
 
 	exec := executor.New(cfg, slog.Default())
