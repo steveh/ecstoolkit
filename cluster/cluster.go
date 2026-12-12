@@ -304,6 +304,8 @@ func (c *Cluster) AttachPortForwardingSession(ctx context.Context, taskARN arn.A
 }
 
 // AttachShellSession attaches to a running container and executes a command in a shell session.
+//
+//nomutant:all wiring only; the command quoting is in shellCommand.
 func (c *Cluster) AttachShellSession(ctx context.Context, taskARN arn.ARN, containerName string, command []string) error {
 	containerRuntimeID, err := c.getContainerRuntimeID(ctx, taskARN, containerName)
 	if err != nil {
@@ -312,18 +314,7 @@ func (c *Cluster) AttachShellSession(ctx context.Context, taskARN arn.ARN, conta
 
 	c.logger.Debug("Attaching shell session", "taskARN", taskARN.String(), "containerName", containerName, "containerRuntimeID", containerRuntimeID)
 
-	escapedCommandParts := make([]string, len(command))
-
-	for i, part := range command {
-		escapedPart := part
-		if i > 0 {
-			escapedPart = "'" + strings.ReplaceAll(part, "'", `'\''`) + "'"
-		}
-
-		escapedCommandParts[i] = escapedPart
-	}
-
-	commandStr := strings.Join(escapedCommandParts, " ")
+	commandStr := shellCommand(command)
 
 	c.logger.Debug("Command to execute", "command", commandStr)
 
@@ -338,6 +329,22 @@ func (c *Cluster) AttachShellSession(ctx context.Context, taskARN arn.ARN, conta
 	}
 
 	return nil
+}
+
+// shellCommand joins command into one shell string, single-quoting every argument after the first.
+func shellCommand(command []string) string {
+	escapedCommandParts := make([]string, len(command))
+
+	for i, part := range command {
+		escapedPart := part
+		if i > 0 {
+			escapedPart = "'" + strings.ReplaceAll(part, "'", `'\''`) + "'"
+		}
+
+		escapedCommandParts[i] = escapedPart
+	}
+
+	return strings.Join(escapedCommandParts, " ")
 }
 
 // Deploy updates a service with a new task definition.
