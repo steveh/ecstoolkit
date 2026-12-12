@@ -264,19 +264,7 @@ func (p *MuxPortForwarding) initialize(agentVersion string) error {
 			return fmt.Errorf("dialing listener: %w", err)
 		}
 
-		smuxConfig := smux.DefaultConfig()
-
-		disableKeepalive, err := version.DoesAgentSupportDisableSmuxKeepAlive(agentVersion)
-		if err != nil {
-			p.logger.Error("Checking smux keepalive support", "error", err)
-		}
-
-		if disableKeepalive {
-			// Disable smux KeepAlive or else it breaks Session Manager idle timeout.
-			smuxConfig.KeepAliveDisabled = true
-		}
-
-		muxSession, err := smux.Client(muxConn, smuxConfig)
+		muxSession, err := smux.Client(muxConn, smuxConfig(agentVersion, p.logger))
 		if err != nil {
 			return fmt.Errorf("creating smux client: %w", err)
 		}
@@ -291,6 +279,23 @@ func (p *MuxPortForwarding) initialize(agentVersion string) error {
 	}
 
 	return nil
+}
+
+// smuxConfig returns the smux client config for an agent version.
+func smuxConfig(agentVersion string, logger log.T) *smux.Config {
+	cfg := smux.DefaultConfig()
+
+	disableKeepalive, err := version.DoesAgentSupportDisableSmuxKeepAlive(agentVersion)
+	if err != nil {
+		logger.Error("Checking smux keepalive support", "error", err)
+	}
+
+	if disableKeepalive {
+		// Disable smux KeepAlive or else it breaks Session Manager idle timeout.
+		cfg.KeepAliveDisabled = true
+	}
+
+	return cfg
 }
 
 // transferDataToServer reads from smux client connection and sends on data channel.
