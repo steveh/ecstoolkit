@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"time"
@@ -273,9 +274,16 @@ func (s *ShellSession) getTerminalSize() (uint32, uint32, error) {
 }
 
 // handleKeyboardInput handles input entered by customer on terminal.
+//
+//nomutant:all wiring only; the input loop is in forwardInput.
 func (s *ShellSession) handleKeyboardInput(ctx context.Context) error {
+	return s.forwardInput(ctx, os.Stdin)
+}
+
+// forwardInput sends what it reads from in to the agent until ctx is done or a read fails.
+func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 	stdinBytes := make([]byte, StdinBufferLimit)
-	reader := newContextReader(ctx, bufio.NewReader(os.Stdin))
+	reader := newContextReader(ctx, bufio.NewReader(in))
 
 	for {
 		select {
