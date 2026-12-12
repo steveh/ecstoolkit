@@ -4,35 +4,27 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 
 	"github.com/steveh/ecstoolkit/internal/message"
 )
 
-// DisplayMode represents a display mode for Unix-like systems.
+// DisplayMode writes agent output for the user.
 type DisplayMode struct {
 	logger *slog.Logger
+	out    io.Writer
 }
 
-// NewDisplayMode creates and initializes a new DisplayMode instance.
-func NewDisplayMode(logger *slog.Logger) DisplayMode {
-	displayMode := DisplayMode{
+// NewDisplayMode creates a DisplayMode that writes to out.
+func NewDisplayMode(logger *slog.Logger, out io.Writer) DisplayMode {
+	return DisplayMode{
 		logger: logger.With("subsystem", "DisplayMode"),
+		out:    out,
 	}
-
-	return displayMode
 }
 
-// DisplayMessage function displays the output on the screen.
-//
-//nomutant:all wiring only; the writing and error logging are in writeMessage.
+// DisplayMessage writes the message payload, logging a failure to write.
 func (d *DisplayMode) DisplayMessage(message message.ClientMessage) {
-	d.writeMessage(os.Stdout, message)
-}
-
-// writeMessage writes the message payload to out, logging a failure to write.
-func (d *DisplayMode) writeMessage(out io.Writer, message message.ClientMessage) {
-	if _, err := fmt.Fprint(out, string(message.Payload)); err != nil {
+	if _, err := fmt.Fprint(d.out, string(message.Payload)); err != nil {
 		d.logger.Error("Error writing message to output", "error", err)
 	}
 }

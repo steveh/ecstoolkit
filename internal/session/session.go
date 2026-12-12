@@ -4,6 +4,7 @@ package session
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -25,11 +26,12 @@ type Session struct {
 var _ ISession = (*Session)(nil)
 
 // NewSession creates a new session instance with the provided parameters.
-func NewSession(ssmClient *ssm.Client, dataChannel datachannel.IDataChannel, sessionID string, logger *slog.Logger) (*Session, error) {
+// Agent output is written to out.
+func NewSession(ssmClient *ssm.Client, dataChannel datachannel.IDataChannel, sessionID string, logger *slog.Logger, out io.Writer) (*Session, error) {
 	session := &Session{
 		dataChannel: dataChannel,
 		sessionID:   sessionID,
-		displayMode: sessionutil.NewDisplayMode(logger),
+		displayMode: sessionutil.NewDisplayMode(logger, out),
 		ssmClient:   ssmClient,
 		logger:      logger.With("subsystem", "Session"),
 	}

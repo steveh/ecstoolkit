@@ -16,7 +16,7 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errWriteFailed }
 
-func TestDisplayModeWriteMessage(t *testing.T) {
+func TestDisplayModeDisplayMessage(t *testing.T) {
 	t.Parallel()
 
 	t.Run("writes the payload without logging", func(t *testing.T) {
@@ -24,9 +24,9 @@ func TestDisplayModeWriteMessage(t *testing.T) {
 
 		var out, logs bytes.Buffer
 
-		d := NewDisplayMode(slog.New(slog.NewTextHandler(&logs, nil)))
+		d := NewDisplayMode(slog.New(slog.NewTextHandler(&logs, nil)), &out)
 
-		d.writeMessage(&out, message.ClientMessage{Payload: []byte("hello")})
+		d.DisplayMessage(message.ClientMessage{Payload: []byte("hello")})
 
 		assert.Equal(t, "hello", out.String())
 		assert.Empty(t, logs.String())
@@ -37,9 +37,9 @@ func TestDisplayModeWriteMessage(t *testing.T) {
 
 		var logs bytes.Buffer
 
-		d := NewDisplayMode(slog.New(slog.NewTextHandler(&logs, nil)))
+		d := NewDisplayMode(slog.New(slog.NewTextHandler(&logs, nil)), failingWriter{})
 
-		d.writeMessage(failingWriter{}, message.ClientMessage{Payload: []byte("hello")})
+		d.DisplayMessage(message.ClientMessage{Payload: []byte("hello")})
 
 		assert.Contains(t, logs.String(), "write failed")
 	})

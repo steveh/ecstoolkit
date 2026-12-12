@@ -3,8 +3,10 @@ package portsession
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 
 	"github.com/steveh/ecstoolkit/internal/config"
 	"github.com/steveh/ecstoolkit/internal/jsonutil"
@@ -49,8 +51,11 @@ type PortParameters struct {
 	Type                string `json:"type"`
 }
 
-// NewPortSession initializes a new port session.
-func NewPortSession(logger *slog.Logger, sess session.ISessionSupport) (*PortSession, error) {
+// ErrUnsupportedPortType is returned for a session whose port type is not LocalPortForwarding.
+var ErrUnsupportedPortType = errors.New("unsupported port session type")
+
+// NewPortSession initializes a new port session. A nil signals channel means the session listens for control signals.
+func NewPortSession(logger *slog.Logger, sess session.ISessionSupport, signals <-chan os.Signal) (*PortSession, error) {
 	s := &PortSession{
 		session: sess,
 		logger:  logger.With("subsystem", "PortSession"),
@@ -60,22 +65,21 @@ func NewPortSession(logger *slog.Logger, sess session.ISessionSupport) (*PortSes
 		return nil, fmt.Errorf("remarshalling session properties: %w", err)
 	}
 
-	if s.portParameters.Type == LocalPortForwardingType {
-		muxSupported, err := version.DoesAgentSupportTCPMultiplexing(sess.GetAgentVersion())
-		if err != nil { //nomutant:conditionals-negation only chooses whether to log
-			logger.Error("Checking agent version for TCP multiplexing support", "error", err)
-		}
+	if s.portParameters.Type != LocalPortForwardingType {
+		return nil, fmt.Errorf("%w: %q", ErrUnsupportedPortType, s.portParameters.Type)
+	}
 
-		if muxSupported {
-			logger.Debug("Using TCP multiplexing port session")
-			s.portSessionType = NewMuxPortForwarding(sess, s.portParameters, logger)
-		} else {
-			logger.Debug("Using basic port session")
-			s.portSessionType = NewBasicPortForwarding(sess, s.portParameters, logger)
-		}
+	muxSupported, err := version.DoesAgentSupportTCPMultiplexing(sess.GetAgentVersion())
+	if err != nil { //nomutant:conditionals-negation only chooses whether to log
+		logger.Error("Checking agent version for TCP multiplexing support", "error", err)
+	}
+
+	if muxSupported {
+		logger.Debug("Using TCP multiplexing port session")
+		s.portSessionType = NewMuxPortForwarding(sess, s.portParameters, logger, signals)
 	} else {
-		logger.Debug("Using standard port session")
-		s.portSessionType = NewStandardStreamForwarding(sess, s.portParameters, logger)
+		logger.Debug("Using basic port session")
+		s.portSessionType = NewBasicPortForwarding(sess, s.portParameters, logger, signals)
 	}
 
 	sess.RegisterOutputStreamHandler(s.ProcessStreamMessagePayload, true)

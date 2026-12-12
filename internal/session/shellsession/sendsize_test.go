@@ -71,6 +71,7 @@ func TestSendSizeIfChanged(t *testing.T) {
 				session:  rec,
 				SizeData: tc.last,
 				logger:   slog.New(slog.DiscardHandler),
+				terminal: true,
 				terminalSizer: func(_ int) (int, int, error) {
 					return tc.width, tc.height, tc.sizeErr
 				},

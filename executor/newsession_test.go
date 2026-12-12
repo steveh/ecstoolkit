@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"io"
 	"log/slog"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestNewSessionWiresTheIDsIntoTheSession(t *testing.T) {
 
 	e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
-	sess, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), aws.String("token"))
+	sess, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), aws.String("token"), io.Discard)
 
 	require.NoError(t, err)
 	assert.Equal(t, "session-1", sess.GetSessionID())
@@ -38,7 +39,7 @@ func TestNewSessionRejectsAnIncompleteResponse(t *testing.T) {
 
 			e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
-			_, err := e.newSession("ecs:cluster_task_runtime", tc.sessionID, tc.streamURL, aws.String("token"))
+			_, err := e.newSession("ecs:cluster_task_runtime", tc.sessionID, tc.streamURL, aws.String("token"), io.Discard)
 
 			require.ErrorIs(t, err, ErrIncompleteSession)
 		})
@@ -50,7 +51,7 @@ func TestNewSessionAcceptsAMissingToken(t *testing.T) {
 
 	e := &Executor{logger: slog.New(slog.DiscardHandler)}
 
-	_, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), nil)
+	_, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), nil, io.Discard)
 
 	require.NoError(t, err)
 }

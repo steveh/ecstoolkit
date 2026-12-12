@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/signal"
 	"time"
 
 	"github.com/steveh/ecstoolkit/internal/config"
@@ -44,7 +43,11 @@ type ShellSession struct {
 	terminalSizer TerminalSizer
 	terminate     func(context.Context) error
 	escape        escapeFilter
+	in            io.Reader
 	out           io.Writer
+	signals       <-chan os.Signal
+	fd            int
+	terminal      bool // whether fd is a terminal; when not, raw mode and resizing are skipped
 }
 
 var _ session.ISessionPlugin = (*ShellSession)(nil)
@@ -52,14 +55,20 @@ var _ session.ISessionPlugin = (*ShellSession)(nil)
 // TerminalSizer is a function type that retrieves the size of the terminal.
 type TerminalSizer = func(fd int) (width, height int, err error)
 
-// NewShellSession creates a new shell session.
-func NewShellSession(logger *slog.Logger, sess session.ISessionSupport) (*ShellSession, error) {
+// NewShellSession creates a new shell session that reads streams.Stdin and writes streams.Stdout.
+func NewShellSession(logger *slog.Logger, sess session.ISessionSupport, streams sessionutil.IO) (*ShellSession, error) {
+	fd, terminal := terminalFD(streams.Stdin)
+
 	s := &ShellSession{
 		session:       sess,
 		logger:        logger.With("subsystem", "ShellSession"),
 		terminalSizer: term.GetSize,
 		terminate:     sess.TerminateSession,
-		out:           os.Stdout,
+		in:            streams.Stdin,
+		out:           streams.Stdout,
+		signals:       streams.Signals,
+		fd:            fd,
+		terminal:      terminal,
 	}
 
 	logger.Debug("Using shell session")
@@ -87,18 +96,16 @@ func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 
 	s.shutdown = cancel
 
-	fd := int(os.Stdin.Fd())
-
-	oldState, err := term.GetState(fd)
-	if err != nil {
-		return fmt.Errorf("getting terminal state: %w", err)
-	}
-
-	defer func() {
-		if oldState != nil {
-			err = s.withRestoreError(err, term.Restore(fd, oldState))
+	if s.terminal {
+		oldState, stateErr := term.GetState(s.fd)
+		if stateErr != nil {
+			return fmt.Errorf("getting terminal state: %w", stateErr)
 		}
-	}()
+
+		defer func() {
+			err = s.withRestoreError(err, term.Restore(s.fd, oldState))
+		}()
+	}
 
 	eg, ctx := errgroup.WithContext(ctx)
 
@@ -117,8 +124,10 @@ func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 		return s.handleKeyboardInput(ctx)
 	})
 
-	if _, err := term.MakeRaw(fd); err != nil {
-		return fmt.Errorf("setting terminal to raw mode: %w", err)
+	if s.terminal {
+		if _, err := term.MakeRaw(s.fd); err != nil {
+			return fmt.Errorf("setting terminal to raw mode: %w", err)
+		}
 	}
 
 	if err := eg.Wait(); err != nil {
@@ -151,8 +160,8 @@ func (s *ShellSession) Stop() error {
 //
 //nomutant:all wiring only; the response to a signal is in forwardSignal.
 func (s *ShellSession) HandleControlSignals(ctx context.Context) error {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, sessionutil.ControlSignals...)
+	signals, stop := sessionutil.NotifySignals(s.signals)
+	defer stop()
 
 	for {
 		select {
@@ -221,12 +230,15 @@ func (s *ShellSession) sendSizeIfChanged(ctx context.Context) error {
 		defaultHeight = 100
 	)
 
-	width, height, err := s.getTerminalSize()
-	if err != nil {
-		s.logger.Error("Error getting size of terminal", "error", err)
+	var width, height uint32 = defaultWidth, defaultHeight
 
-		width = defaultWidth
-		height = defaultHeight
+	if s.terminal {
+		w, h, err := s.getTerminalSize()
+		if err != nil {
+			s.logger.Error("Error getting size of terminal", "error", err)
+		} else {
+			width, height = w, h
+		}
 	}
 
 	if s.SizeData.Rows == height && s.SizeData.Cols == width {
@@ -254,9 +266,9 @@ func (s *ShellSession) sendSizeIfChanged(ctx context.Context) error {
 	return nil
 }
 
-// If running from IDE GetTerminalSizeCall will not work. Supply a fixed width and height value.
+// getTerminalSize returns the size of the terminal at s.fd.
 func (s *ShellSession) getTerminalSize() (uint32, uint32, error) {
-	width, height, err := s.terminalSizer(int(os.Stdin.Fd()))
+	width, height, err := s.terminalSizer(s.fd)
 	if err != nil {
 		return 0, 0, fmt.Errorf("getting terminal size: %w", err)
 	}
@@ -282,7 +294,7 @@ func (s *ShellSession) getTerminalSize() (uint32, uint32, error) {
 //
 //nomutant:all wiring only; the input loop is in forwardInput.
 func (s *ShellSession) handleKeyboardInput(ctx context.Context) error {
-	return s.forwardInput(ctx, os.Stdin)
+	return s.forwardInput(ctx, s.in)
 }
 
 // forwardInput sends what it reads from in to the agent until ctx is done or a read fails.
@@ -332,4 +344,16 @@ func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 			time.Sleep(time.Millisecond)
 		}
 	}
+}
+
+// terminalFD returns the file descriptor of in, and whether it is a terminal.
+func terminalFD(in io.Reader) (int, bool) {
+	f, ok := in.(interface{ Fd() uintptr })
+	if !ok {
+		return 0, false
+	}
+
+	fd := int(f.Fd())
+
+	return fd, term.IsTerminal(fd)
 }

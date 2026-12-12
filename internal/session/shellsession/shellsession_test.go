@@ -1,9 +1,11 @@
 package shellsession
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -19,6 +21,7 @@ import (
 	encryptionmocks "github.com/steveh/ecstoolkit/internal/encryption/mocks"
 	"github.com/steveh/ecstoolkit/internal/message"
 	"github.com/steveh/ecstoolkit/internal/session"
+	"github.com/steveh/ecstoolkit/internal/session/sessionutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -51,14 +54,14 @@ func TestInitialize(t *testing.T) {
 	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := &dataChannelMock.IDataChannel{}
 
-	session, err := session.NewSession(nil, mockDataChannel, "", mockLogger)
+	session, err := session.NewSession(nil, mockDataChannel, "", mockLogger, io.Discard)
 	require.NoError(t, err)
 
 	mockDataChannel.On("RegisterOutputStreamHandler", mock.Anything, true).Times(1)
 	mockDataChannel.On("RegisterIncomingMessageHandler", mock.Anything, mock.Anything)
 	mockDataChannel.On("RegisterStopHandler", mock.Anything)
 
-	shellSession, err := NewShellSession(mockLogger, session)
+	shellSession, err := NewShellSession(mockLogger, session, sessionutil.IO{Stdin: &bytes.Buffer{}, Stdout: io.Discard})
 	require.NoError(t, err, "Initialize port session")
 
 	assert.Equal(t, shellSession.session, session)
@@ -69,7 +72,7 @@ func TestHandleControlSignals(t *testing.T) {
 	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := &dataChannelMock.IDataChannel{}
 
-	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger)
+	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger, io.Discard)
 	require.NoError(t, err)
 
 	shellSession := ShellSession{
@@ -157,7 +160,7 @@ func TestTerminalResizeWhenSessionSizeDataIsNotEqualToActualSize(t *testing.T) {
 	mockWsChannel := &mocks.IWebSocketChannel{}
 	dataChannel := getDataChannelWithMockWs(t, mockWsChannel)
 
-	sess, err := session.NewSession(nil, dataChannel, "", mockLogger)
+	sess, err := session.NewSession(nil, dataChannel, "", mockLogger, io.Discard)
 	require.NoError(t, err)
 
 	sizeData := message.SizeData{
@@ -169,6 +172,7 @@ func TestTerminalResizeWhenSessionSizeDataIsNotEqualToActualSize(t *testing.T) {
 		session:  sess,
 		SizeData: sizeData,
 		logger:   mockLogger,
+		terminal: true,
 		terminalSizer: func(_ int) (int, int, error) {
 			return 123, 123, nil
 		},
@@ -210,7 +214,7 @@ func TestProcessStreamMessagePayload(t *testing.T) {
 	mockLogger := slog.New(slog.DiscardHandler)
 	mockDataChannel := &dataChannelMock.IDataChannel{}
 
-	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger)
+	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger, io.Discard)
 	require.NoError(t, err)
 
 	shellSession := ShellSession{

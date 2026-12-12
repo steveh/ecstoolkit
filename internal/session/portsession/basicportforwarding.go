@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/signal"
 	"strconv"
 	"sync"
 	"time"
@@ -43,6 +42,7 @@ type BasicPortForwarding struct {
 	portParameters   PortParameters
 	session          session.ISessionSubTypeSupport
 	logger           *slog.Logger
+	signals          <-chan os.Signal // nil means listen for control signals
 	buildListener    BuildListenerFunc
 	acceptConnection AcceptConnectionFunc
 	mu               sync.Mutex
@@ -53,8 +53,10 @@ func NewBasicPortForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
 	logger *slog.Logger,
+	signals <-chan os.Signal,
 ) *BasicPortForwarding {
 	return &BasicPortForwarding{
+		signals:        signals,
 		portParameters: portParameters,
 		session:        sess,
 		sessionID:      sess.GetSessionID(),
@@ -154,8 +156,8 @@ func (p *BasicPortForwarding) WriteStream(outputMessage message.ClientMessage) e
 //
 //nomutant:all wiring only; the response to a signal is in terminate.
 func (p *BasicPortForwarding) HandleControlSignals(ctx context.Context) error {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, sessionutil.ControlSignals...)
+	signals, stop := sessionutil.NotifySignals(p.signals)
+	defer stop()
 
 	for {
 		select {

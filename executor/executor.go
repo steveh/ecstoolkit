@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +25,7 @@ import (
 	"github.com/steveh/ecstoolkit/internal/datachannel"
 	"github.com/steveh/ecstoolkit/internal/session"
 	"github.com/steveh/ecstoolkit/internal/session/portsession"
+	"github.com/steveh/ecstoolkit/internal/session/sessionutil"
 	"github.com/steveh/ecstoolkit/internal/session/shellsession"
 )
 
@@ -55,10 +58,34 @@ type Target struct {
 	ContainerName string
 }
 
+// IO is where a session reads input, writes output and gets control signals.
+// The zero value uses os.Stdin, os.Stdout and signal.Notify.
+type IO struct {
+	Stdin   io.Reader
+	Stdout  io.Writer
+	Signals <-chan os.Signal
+}
+
+// streams returns o with os.Stdin and os.Stdout in place of a nil reader or writer.
+func (o IO) streams() sessionutil.IO {
+	streams := sessionutil.IO{Stdin: o.Stdin, Stdout: o.Stdout, Signals: o.Signals}
+
+	if streams.Stdin == nil {
+		streams.Stdin = os.Stdin
+	}
+
+	if streams.Stdout == nil {
+		streams.Stdout = os.Stdout
+	}
+
+	return streams
+}
+
 // ShellOptions configures a shell session.
 type ShellOptions struct {
 	Target  Target
 	Command []string
+	IO      IO
 }
 
 // PortForwardOptions configures a port forwarding session.
@@ -67,6 +94,7 @@ type PortForwardOptions struct {
 	Host       string // empty forwards to the container itself
 	RemotePort int
 	LocalPort  int
+	IO         IO
 }
 
 // Executor connects to containers in ECS tasks.
@@ -116,12 +144,14 @@ func (e *Executor) PortForward(ctx context.Context, options *PortForwardOptions)
 		return fmt.Errorf("start session: %w", err)
 	}
 
-	sess, err := e.newSession(targetID, ss.SessionId, ss.StreamUrl, ss.TokenValue)
+	streams := options.IO.streams()
+
+	sess, err := e.newSession(targetID, ss.SessionId, ss.StreamUrl, ss.TokenValue, streams.Stdout)
 	if err != nil {
 		return err
 	}
 
-	return e.initSession(ctx, sess)
+	return e.initSession(ctx, sess, streams)
 }
 
 // Shell runs a command in the target container in an interactive shell session.
@@ -154,12 +184,14 @@ func (e *Executor) Shell(ctx context.Context, options *ShellOptions) error {
 		return ErrIncompleteSession
 	}
 
-	sess, err := e.newSession(targetID, ex.Session.SessionId, ex.Session.StreamUrl, ex.Session.TokenValue)
+	streams := options.IO.streams()
+
+	sess, err := e.newSession(targetID, ex.Session.SessionId, ex.Session.StreamUrl, ex.Session.TokenValue, streams.Stdout)
 	if err != nil {
 		return err
 	}
 
-	return e.initSession(ctx, sess)
+	return e.initSession(ctx, sess, streams)
 }
 
 // WaitForAgent polls the target task until the Execute Command agent in the target container is RUNNING.
@@ -219,7 +251,7 @@ func (e *Executor) describeTask(ctx context.Context, target Target) ([]ecstypes.
 }
 
 // newSession builds a session from the fields AWS returned. A missing token is sent as an empty one.
-func (e *Executor) newSession(targetID string, sessionIDPtr, streamURLPtr, tokenValue *string) (*session.Session, error) {
+func (e *Executor) newSession(targetID string, sessionIDPtr, streamURLPtr, tokenValue *string, out io.Writer) (*session.Session, error) {
 	if sessionIDPtr == nil || streamURLPtr == nil {
 		return nil, ErrIncompleteSession
 	}
@@ -256,7 +288,7 @@ func (e *Executor) newSession(targetID string, sessionIDPtr, streamURLPtr, token
 		return nil, fmt.Errorf("creating data channel: %w", err)
 	}
 
-	sess, err := session.NewSession(e.ssmClient, dataChannel, sessionID, e.logger)
+	sess, err := session.NewSession(e.ssmClient, dataChannel, sessionID, e.logger, out)
 	if err != nil {
 		return nil, fmt.Errorf("new session: %w", err)
 	}
@@ -265,7 +297,7 @@ func (e *Executor) newSession(targetID string, sessionIDPtr, streamURLPtr, token
 }
 
 //nomutant:all wiring only; the plugin choice is in newSessionPlugin and the error handling in handlersError.
-func (e *Executor) initSession(ctx context.Context, sess *session.Session) error {
+func (e *Executor) initSession(ctx context.Context, sess *session.Session, streams sessionutil.IO) error {
 	e.logger.Debug("Opening data channel")
 
 	sessionType, err := sess.OpenDataChannel(ctx)
@@ -275,7 +307,7 @@ func (e *Executor) initSession(ctx context.Context, sess *session.Session) error
 
 	e.logger.Debug("Initializing session", "sessionType", sessionType)
 
-	sessionSubType, err := newSessionPlugin(e.logger, sess, sessionType)
+	sessionSubType, err := newSessionPlugin(e.logger, sess, sessionType, streams)
 	if err != nil {
 		return err
 	}
@@ -286,7 +318,7 @@ func (e *Executor) initSession(ctx context.Context, sess *session.Session) error
 // newSessionPlugin returns the plugin for a session type.
 //
 //nolint:ireturn // the plugin type depends on the session type
-func newSessionPlugin(logger *slog.Logger, sess session.ISessionSupport, sessionType string) (session.ISessionPlugin, error) {
+func newSessionPlugin(logger *slog.Logger, sess session.ISessionSupport, sessionType string, streams sessionutil.IO) (session.ISessionPlugin, error) {
 	var (
 		plugin session.ISessionPlugin
 		err    error
@@ -294,9 +326,9 @@ func newSessionPlugin(logger *slog.Logger, sess session.ISessionSupport, session
 
 	switch sessionType {
 	case config.ShellPluginName:
-		plugin, err = shellsession.NewShellSession(logger, sess)
+		plugin, err = shellsession.NewShellSession(logger, sess, streams)
 	case config.PortPluginName:
-		plugin, err = portsession.NewPortSession(logger, sess)
+		plugin, err = portsession.NewPortSession(logger, sess, streams.Signals)
 	default:
 		return nil, fmt.Errorf("%w: %s", ErrInvalidSessionType, sessionType)
 	}

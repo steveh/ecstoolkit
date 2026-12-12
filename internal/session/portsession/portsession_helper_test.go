@@ -2,6 +2,7 @@ package portsession
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"testing"
 
@@ -63,7 +64,7 @@ func getSessionMockWithParams(t *testing.T, wsChannel communicator.IWebSocketCha
 	err = dataChannel.ProcessSessionTypeHandshakeAction(b)
 	require.NoError(t, err)
 
-	mockSession, err := session.NewSession(nil, dataChannel, "", mockLogger)
+	mockSession, err := session.NewSession(nil, dataChannel, "", mockLogger, io.Discard)
 	require.NoError(t, err)
 
 	return mockSession

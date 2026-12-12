@@ -1,50 +1,26 @@
 package portsession
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"io"
 	"log/slog"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/steveh/ecstoolkit/internal/jsonutil"
 	"github.com/steveh/ecstoolkit/internal/message"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
-var (
-	errAcceptFailed    = errors.New("accept failed")
-	errHandlerNotReady = errors.New("handler not ready")
-)
+var errAcceptFailed = errors.New("accept failed")
 
-// Test Initialize.
-func TestInitializePortSession(t *testing.T) {
+func TestNewPortSessionRejectsOtherPortTypes(t *testing.T) {
 	t.Parallel()
 
-	var portParameters PortParameters
+	sess := getSessionMock(t, getMockWsChannel())
 
-	if err := jsonutil.Remarshal(getMockProperties(), &portParameters); err != nil {
-		t.Errorf("Failed to remarshal properties: %v", err)
+	_, err := NewPortSession(slog.New(slog.DiscardHandler), sess, nil)
 
-		return
-	}
-
-	mockLogger := slog.New(slog.DiscardHandler)
-
-	mockWsChannel := getMockWsChannel()
-
-	sess := getSessionMock(t, mockWsChannel)
-	portSession, err := NewPortSession(mockLogger, sess)
-	require.NoError(t, err, "Initialize port session")
-
-	mockWsChannel.AssertExpectations(t)
-	assert.Equal(t, portParameters, portSession.portParameters, "Initialize port parameters")
-	assert.IsType(t, &StandardStreamForwarding{}, portSession.portSessionType)
+	require.ErrorIs(t, err, ErrUnsupportedPortType)
 }
 
 func TestInitializePortSessionForPortForwardingWithOldAgent(t *testing.T) {
@@ -63,7 +39,7 @@ func TestInitializePortSessionForPortForwardingWithOldAgent(t *testing.T) {
 	mockWsChannel := getMockWsChannel()
 
 	sess := getSessionMockWithParams(t, mockWsChannel, portParameters, "2.2.0.0")
-	portSession, err := NewPortSession(mockLogger, sess)
+	portSession, err := NewPortSession(mockLogger, sess, nil)
 	require.NoError(t, err, "Initialize port session")
 
 	mockWsChannel.AssertExpectations(t)
@@ -87,7 +63,7 @@ func TestInitializePortSessionForPortForwarding(t *testing.T) {
 	mockWsChannel := getMockWsChannel()
 
 	sess := getSessionMockWithParams(t, mockWsChannel, portParameters, "3.1.0.0")
-	portSession, err := NewPortSession(mockLogger, sess)
+	portSession, err := NewPortSession(mockLogger, sess, nil)
 	require.NoError(t, err, "Initialize port session")
 
 	mockWsChannel.AssertExpectations(t)
@@ -95,205 +71,52 @@ func TestInitializePortSessionForPortForwarding(t *testing.T) {
 	assert.IsType(t, &MuxPortForwarding{}, portSession.portSessionType)
 }
 
-//nolint:paralleltest // mutates file descriptors, not safe for parallel
-func TestStartSessionWithClosedWsConn(t *testing.T) {
-	in, out, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("Failed to create pipe: %v", err)
-	}
+// writeStub records WriteStream calls.
+type writeStub struct {
+	stubPortSession
 
-	// Ensure cleanup
-	defer func() {
-		if err := in.Close(); err != nil {
-			t.Logf("Error closing in: %v", err)
-		}
-
-		if err := out.Close(); err != nil {
-			t.Logf("Error closing out: %v", err)
-		}
-	}()
-
-	if _, err := out.Write(getMockOutputMessage().Payload); err != nil {
-		t.Errorf("Failed to write to out: %v", err)
-
-		return
-	}
-
-	os.Stdin = in
-
-	var actualPayload []byte
-
-	done := make(chan struct{})
-	errChan := make(chan error, 1)
-
-	// Mock SendMessage on the wsChannel
-	mockWsChannel := getMockWsChannel()
-	mockWsChannel.On("SendMessage", mock.Anything, mock.Anything).Return(func(input []byte, _ int) error {
-		actualPayload = input
-
-		close(done)
-
-		return nil
-	})
-
-	mockLogger := slog.New(slog.DiscardHandler)
-
-	sess := getSessionMock(t, mockWsChannel)
-	portSession := PortSession{
-		session:        sess,
-		portParameters: PortParameters{PortNumber: "22"},
-		portSessionType: &StandardStreamForwarding{
-			inputStream:  in,
-			outputStream: out,
-			session:      sess,
-			logger:       mockLogger,
-		},
-		logger: mockLogger,
-	}
-
-	// Start session handlers in a goroutine
-	go func() {
-		if err := portSession.SetSessionHandlers(context.TODO()); err != nil {
-			errChan <- fmt.Errorf("failed to set session handlers: %w", err)
-
-			return
-		}
-	}()
-
-	// Wait for message to be processed or timeout
-	select {
-	case <-done:
-		// Message processed successfully
-	case err := <-errChan:
-		t.Fatal(err)
-	case <-time.After(2 * time.Second):
-		t.Fatal("Timeout waiting for message processing")
-	}
-
-	deserializedMsg := &message.ClientMessage{}
-	err = deserializedMsg.DeserializeClientMessage(actualPayload)
-	require.NoError(t, err)
-	assert.Equal(t, getMockOutputMessage().Payload, deserializedMsg.Payload)
+	notSet   bool
+	writeErr error
+	written  []message.ClientMessage
 }
 
-//nolint:cyclop
+func (s *writeStub) IsStreamNotSet() bool { return s.notSet }
+
+func (s *writeStub) WriteStream(m message.ClientMessage) error {
+	s.written = append(s.written, m)
+
+	return s.writeErr
+}
+
 func TestProcessStreamMessagePayload(t *testing.T) {
 	t.Parallel()
 
-	outR, outW, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("Failed to create output pipe: %v", err)
+	payload := message.ClientMessage{Payload: []byte("from agent")}
+
+	tests := []struct {
+		name        string
+		notSet      bool
+		writeErr    error
+		wantReady   bool
+		wantWritten []message.ClientMessage
+		wantErr     error
+	}{
+		{name: "waits until the stream is set", notSet: true},
+		{name: "writes the payload to the stream", wantReady: true, wantWritten: []message.ClientMessage{payload}},
+		{name: "returns the write error", writeErr: errWriteFailed, wantReady: true, wantWritten: []message.ClientMessage{payload}, wantErr: errWriteFailed},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	// Create a dummy input pipe since the method requires it
-	inR, inW, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("Failed to create input pipe: %v", err)
-	}
+			stub := &writeStub{notSet: tc.notSet, writeErr: tc.writeErr}
+			s := &PortSession{portSessionType: stub, logger: slog.New(slog.DiscardHandler)}
 
-	// Create a StandardStreamForwarding instance with our test streams
-	ssf := &StandardStreamForwarding{
-		inputStream:  inR, // Required to pass IsStreamNotSet check
-		outputStream: outW,
-	}
+			ready, err := s.ProcessStreamMessagePayload(t.Context(), payload)
 
-	// Create channels for synchronization
-	done := make(chan struct{})
-	errChan := make(chan error, 1)
-	readyChan := make(chan struct{})
-
-	var payload []byte
-
-	mockWsChannel := getMockWsChannel()
-	mockLogger := slog.New(slog.DiscardHandler)
-	outputMessage := getMockOutputMessage()
-
-	session := getSessionMock(t, mockWsChannel)
-
-	go func() {
-		portSession := PortSession{
-			session:         session,
-			portParameters:  PortParameters{PortNumber: "22"},
-			portSessionType: ssf,
-			logger:          mockLogger,
-		}
-
-		t.Log("Calling ProcessStreamMessagePayload")
-
-		isReady, err := portSession.ProcessStreamMessagePayload(t.Context(), outputMessage)
-		if err != nil {
-			errChan <- fmt.Errorf("failed to process stream message payload: %w", err)
-
-			return
-		}
-
-		if !isReady {
-			errChan <- errHandlerNotReady
-
-			return
-		}
-
-		t.Log("ProcessStreamMessagePayload succeeded")
-
-		// Signal that we're ready to read
-		close(readyChan)
-
-		// Read the payload from the output pipe
-		t.Log("Reading from output pipe")
-
-		payload, err = io.ReadAll(outR)
-		if err != nil {
-			errChan <- fmt.Errorf("failed to read from output pipe: %w", err)
-
-			return
-		}
-
-		t.Log("Successfully read from output pipe")
-		close(done)
-	}()
-
-	// Close pipes when we're done
-	defer func() {
-		if err := inR.Close(); err != nil {
-			t.Logf("Error closing inR: %v", err)
-		}
-
-		if err := inW.Close(); err != nil {
-			t.Logf("Error closing inW: %v", err)
-		}
-
-		if err := outR.Close(); err != nil {
-			t.Logf("Error closing outR: %v", err)
-		}
-
-		if err := outW.Close(); err != nil {
-			t.Logf("Error closing outW: %v", err)
-		}
-	}()
-
-	// Wait for the goroutine to be ready to read
-	select {
-	case <-readyChan:
-		// Ready to read
-	case err := <-errChan:
-		t.Fatal(err)
-	case <-time.After(time.Second):
-		t.Fatal("Timeout waiting for handler to be ready")
-	}
-
-	// Close the write end of the pipe after writing
-	if err := outW.Close(); err != nil {
-		t.Fatalf("Failed to close output pipe: %v", err)
-	}
-
-	// Wait for processing to complete or timeout
-	select {
-	case <-done:
-		t.Log("Test completed successfully")
-		assert.Equal(t, outputMessage.Payload, payload)
-	case err := <-errChan:
-		t.Fatal(err)
-	case <-time.After(2 * time.Second):
-		t.Fatal("Timeout waiting for stream processing")
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.wantReady, ready)
+			assert.Equal(t, tc.wantWritten, stub.written)
+		})
 	}
 }

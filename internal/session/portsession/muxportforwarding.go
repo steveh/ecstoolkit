@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -48,6 +47,7 @@ type MuxPortForwarding struct {
 	muxClient      *MuxClient
 	mgsConn        *MgsConn
 	logger         *slog.Logger
+	signals        <-chan os.Signal // nil means listen for control signals
 }
 
 // NewMuxPortForwarding creates a new MuxPortForwarding instance.
@@ -55,8 +55,10 @@ func NewMuxPortForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
 	logger *slog.Logger,
+	signals <-chan os.Signal,
 ) *MuxPortForwarding {
 	return &MuxPortForwarding{
+		signals:        signals,
 		portParameters: portParameters,
 		session:        sess,
 		sessionID:      sess.GetSessionID(),
@@ -205,8 +207,8 @@ func (p *MuxPortForwarding) WriteStream(outputMessage message.ClientMessage) err
 //
 //nomutant:all wiring only; the response to a signal is in terminate.
 func (p *MuxPortForwarding) HandleControlSignals(ctx context.Context) error {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, sessionutil.ControlSignals...)
+	signals, stop := sessionutil.NotifySignals(p.signals)
+	defer stop()
 
 	for {
 		select {

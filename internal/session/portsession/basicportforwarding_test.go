@@ -48,7 +48,7 @@ func TestSetSessionHandlers(t *testing.T) {
 
 	mockSession := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(mockSession, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
+	portForwarding := NewBasicPortForwarding(mockSession, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return in, nil
 	}
@@ -98,7 +98,7 @@ func TestStartSessionTCPLocalPortFromDocument(t *testing.T) {
 
 	sess := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
+	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return nil, errAcceptFailed
 	}
@@ -126,7 +126,7 @@ func TestStartSessionTCPAcceptFailed(t *testing.T) {
 
 	sess := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
+	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return nil, connErr
 	}
@@ -150,7 +150,7 @@ func TestStartSessionTCPConnectFailed(t *testing.T) {
 
 	sess := getSessionMock(t, mockWsChannel)
 
-	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger)
+	portForwarding := NewBasicPortForwarding(sess, PortParameters{PortNumber: "22", Type: LocalPortForwardingType}, mockLogger, nil)
 	portForwarding.acceptConnection = func(_ net.Listener) (net.Conn, error) {
 		return nil, listenerError
 	}
