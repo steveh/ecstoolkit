@@ -346,3 +346,24 @@ func TestSendMessageRejectsOnlyEmptyInput(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "echo x", string(rawMessage))
 }
+
+func TestPing(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(handlerToBeTested))
+	t.Cleanup(srv.Close)
+
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+
+	u.Scheme = "ws"
+
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log.NewMockLog())
+	require.NoError(t, err)
+	require.NoError(t, websocketchannel.Open())
+
+	require.NoError(t, websocketchannel.ping(), "ping on an open connection")
+
+	require.NoError(t, websocketchannel.connection.Close())
+	require.Error(t, websocketchannel.ping(), "ping on a closed connection")
+}
