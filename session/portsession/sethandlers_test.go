@@ -24,11 +24,12 @@ type versionOnlySession struct {
 
 func (versionOnlySession) GetAgentVersion() string { return "3.0.0.0" }
 
-// stubPortSession returns fixed errors from the calls SetSessionHandlers makes.
+// stubPortSession returns fixed errors from the calls SetSessionHandlers and Stop make.
 type stubPortSession struct {
 	signalsErr error
 	initErr    error
 	readErr    error
+	stopErr    error
 }
 
 func (s stubPortSession) IsStreamNotSet() bool                       { return false }
@@ -36,7 +37,7 @@ func (s stubPortSession) HandleControlSignals(context.Context) error { return s.
 func (s stubPortSession) InitializeStreams(string) error             { return s.initErr }
 func (s stubPortSession) ReadStream(context.Context) error           { return s.readErr }
 func (s stubPortSession) WriteStream(message.ClientMessage) error    { return nil }
-func (s stubPortSession) Stop() error                                { return nil }
+func (s stubPortSession) Stop() error                                { return s.stopErr }
 
 func TestSetSessionHandlersReturns(t *testing.T) {
 	t.Parallel()
