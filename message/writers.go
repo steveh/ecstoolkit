@@ -22,7 +22,8 @@ func PutUInteger(byteArray []byte, offset int, value uint32) error {
 // PutInteger puts an int32 into a byte array starting from the specified offset.
 func PutInteger(byteArray []byte, offset int, value int32) error {
 	byteArrayLength := len(byteArray)
-	if offset > byteArrayLength-1 || offset+integerLength > byteArrayLength || offset < 0 {
+	// offset past the end is caught by offset+integerLength > byteArrayLength.
+	if offset+integerLength > byteArrayLength || offset < 0 {
 		return fmt.Errorf("%w: offset %d, integerLength %d, byteArrayLength %d", ErrOffsetOutside, offset, integerLength, byteArrayLength)
 	}
 
