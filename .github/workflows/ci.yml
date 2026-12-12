@@ -19,6 +19,11 @@ jobs:
       - name: Lint with golangci-lint
         uses: golangci/golangci-lint-action@v7
         with:
-          version: v2.14.0
+          version: v2.15.0
+      - name: Check mocks
+        run: |
+          go tool mockery --log-level=error
+          git status --porcelain
+          test -z "$(git status --porcelain)"
       - name: Run tests
-        run: make race
+        run: go test -race ./... -timeout 30s

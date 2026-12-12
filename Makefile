@@ -7,12 +7,12 @@ test:
 
 .PHONY: race
 race:
-	go test -race ./...
+	go test -race ./... -timeout 30s
 
 .PHONY: generate
 generate:
 	go generate ./...
-	mockery
+	go tool mockery --log-level=error
 
 .PHONY: lint
 lint:

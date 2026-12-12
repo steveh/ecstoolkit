@@ -1,15 +1,17 @@
-with-expecter: true
-outpkg: "mocks"
-dir: "{{.InterfaceDir}}/mocks"
-mockname: "{{.InterfaceName}}"
-filename: "{{.MockName}}.go"
+dir: '{{.InterfaceDir}}/mocks'
+structname: '{{.InterfaceName}}'
+filename: '{{.InterfaceName}}.go'
+pkgname: mocks
+template: testify
+template-data:
+  unroll-variadic: true
 packages:
-    github.com/steveh/ecstoolkit/communicator:
-        interfaces:
-            IWebSocketChannel:
-    github.com/steveh/ecstoolkit/datachannel:
-        interfaces:
-            IDataChannel:
-    github.com/steveh/ecstoolkit/encryption:
-        interfaces:
-            IEncrypter:
+  github.com/steveh/ecstoolkit/communicator:
+    interfaces:
+      IWebSocketChannel: {}
+  github.com/steveh/ecstoolkit/datachannel:
+    interfaces:
+      IDataChannel: {}
+  github.com/steveh/ecstoolkit/encryption:
+    interfaces:
+      IEncrypter: {}
