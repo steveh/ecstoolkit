@@ -95,3 +95,44 @@ func TestBasicPortForwardingStartLocalListener(t *testing.T) {
 		})
 	}
 }
+
+func TestBasicPortForwardingStartLocalConnPort(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		localPort   string
+		wantAddress string
+	}{
+		{name: "lets the system choose a port when none is set", wantAddress: "localhost:0"},
+		{name: "uses the configured local port", localPort: "5555", wantAddress: "localhost:5555"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var gotAddress string
+
+			conn, peer := net.Pipe()
+
+			t.Cleanup(func() { _ = conn.Close(); _ = peer.Close() })
+
+			p := &BasicPortForwarding{
+				portParameters: PortParameters{LocalPortNumber: tc.localPort},
+				logger:         log.NewMockLog(),
+				buildListener: func(_, address string) (net.Listener, error) {
+					gotAddress = address
+
+					return net.Listen("tcp", "127.0.0.1:0") //nolint:noctx
+				},
+				acceptConnection: func(net.Listener) (net.Conn, error) { return conn, nil },
+			}
+
+			require.NoError(t, p.startLocalConn())
+			t.Cleanup(func() { _ = p.listener.Close() })
+
+			assert.Equal(t, tc.wantAddress, gotAddress)
+			assert.Equal(t, conn, p.stream)
+		})
+	}
+}
