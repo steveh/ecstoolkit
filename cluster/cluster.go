@@ -40,7 +40,7 @@ var (
 	ErrInvalidOption = errors.New("invalid option")
 )
 
-const maxWaitTime = 5 * time.Minute
+const maxWaitTime = 5 * time.Minute //nomutant:arithmetic-base only the AWS waiter timeout in RunConsole, which no test can wait out
 
 // ServiceTaskDefinition represents a service and its associated task definition.
 type ServiceTaskDefinition struct {
