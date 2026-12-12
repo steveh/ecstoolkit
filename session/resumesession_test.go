@@ -40,9 +40,15 @@ func TestGetResumeSessionParams(t *testing.T) {
 		status  int
 		body    string
 		want    string
+		wantURL string
 		wantMsg string
 	}{
 		{name: "returns the new token", status: http.StatusOK, body: `{"SessionId":"session-1","TokenValue":"new-token"}`, want: "new-token"},
+		{
+			name: "returns the new stream URL", status: http.StatusOK,
+			body: `{"SessionId":"session-1","TokenValue":"new-token","StreamUrl":"wss://example.invalid/new"}`,
+			want: "new-token", wantURL: "wss://example.invalid/new",
+		},
 		{name: "returns an empty token when none is given", status: http.StatusOK, body: `{"SessionId":"session-1"}`},
 		{
 			name: "reports a failure to resume", status: http.StatusBadRequest,
@@ -55,7 +61,7 @@ func TestGetResumeSessionParams(t *testing.T) {
 
 			s := &Session{ssmClient: newTestSSMClient(t, tc.status, tc.body), sessionID: "session-1", logger: log.NewMockLog()}
 
-			got, err := s.getResumeSessionParams(t.Context())
+			got, gotURL, err := s.getResumeSessionParams(t.Context())
 
 			if tc.wantMsg == "" {
 				require.NoError(t, err)
@@ -64,6 +70,7 @@ func TestGetResumeSessionParams(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.wantURL, gotURL)
 		})
 	}
 }

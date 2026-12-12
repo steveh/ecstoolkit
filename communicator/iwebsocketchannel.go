@@ -9,4 +9,5 @@ type IWebSocketChannel interface {
 	GetChannelToken() string
 	GetStreamURL() string
 	SetChannelToken(channelToken string)
+	SetStreamURL(channelURL string)
 }

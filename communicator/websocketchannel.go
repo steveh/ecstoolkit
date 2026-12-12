@@ -52,6 +52,11 @@ func (c *WebSocketChannel) SetChannelToken(channelToken string) {
 	c.channelToken = channelToken
 }
 
+// SetStreamURL sets the stream url used the next time the channel is opened.
+func (c *WebSocketChannel) SetStreamURL(channelURL string) {
+	c.channelURL = channelURL
+}
+
 // GetStreamURL gets stream url.
 func (c *WebSocketChannel) GetStreamURL() string {
 	return c.channelURL

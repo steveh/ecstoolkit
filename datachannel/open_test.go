@@ -61,7 +61,7 @@ func TestOpenRetriesAndReportsResendTimeouts(t *testing.T) {
 			done := make(chan error, 1)
 
 			go func() {
-				_, err := dataChannel.Open(context.Background(), func(context.Context) (string, error) { return "", nil }, timeoutHandler)
+				_, err := dataChannel.Open(context.Background(), func(context.Context) (string, string, error) { return "", "", nil }, timeoutHandler)
 				done <- err
 			}()
 

@@ -402,7 +402,7 @@ func (c *DataChannel) listen(ctx context.Context, refreshTokenHandler RefreshTok
 
 // reconnectWithToken reopens the data channel with a fresh token.
 func (c *DataChannel) reconnectWithToken(ctx context.Context, refreshTokenHandler RefreshTokenHandler) error {
-	token, err := refreshTokenHandler(ctx)
+	token, streamURL, err := refreshTokenHandler(ctx)
 	if err != nil {
 		return fmt.Errorf("getting reconnection token: %w", err)
 	}
@@ -412,6 +412,10 @@ func (c *DataChannel) reconnectWithToken(ctx context.Context, refreshTokenHandle
 	}
 
 	c.wsChannel.SetChannelToken(token)
+
+	if streamURL != "" {
+		c.wsChannel.SetStreamURL(streamURL)
+	}
 
 	if err := c.reconnect(); err != nil {
 		return fmt.Errorf("reconnecting data channel: %w", err)

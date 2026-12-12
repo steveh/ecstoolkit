@@ -108,12 +108,14 @@ func TestReconnectWithToken(t *testing.T) {
 	tests := []struct {
 		name      string
 		token     string
+		streamURL string
 		tokenErr  error
 		openErr   error
 		wantErr   error
 		wantOpens int
 	}{
 		{name: "reopens with the new token", token: "fresh", wantOpens: 1},
+		{name: "reopens with the new stream URL", token: "fresh", streamURL: "wss://example.invalid/new", wantOpens: 1},
 		{name: "fails when the token cannot be fetched", tokenErr: errTokenFailed, wantErr: errTokenFailed},
 		{name: "times out when the token is empty", wantErr: ErrTimedOut},
 		{name: "fails when reopening fails", token: "fresh", openErr: errOpenFailed, wantErr: errOpenFailed, wantOpens: 1},
@@ -124,6 +126,7 @@ func TestReconnectWithToken(t *testing.T) {
 
 			ws := &communicatorMocks.IWebSocketChannel{}
 			ws.On("SetChannelToken", tc.token).Return()
+			ws.On("SetStreamURL", tc.streamURL).Return()
 			ws.On("Close").Return(nil)
 			ws.On("Open").Return(tc.openErr)
 			ws.On("GetChannelToken").Return(tc.token)
@@ -132,8 +135,8 @@ func TestReconnectWithToken(t *testing.T) {
 
 			dataChannel := getDataChannel(t, ws)
 
-			err := dataChannel.reconnectWithToken(context.Background(), func(context.Context) (string, error) {
-				return tc.token, tc.tokenErr
+			err := dataChannel.reconnectWithToken(context.Background(), func(context.Context) (string, string, error) {
+				return tc.token, tc.streamURL, tc.tokenErr
 			})
 
 			if tc.wantErr != nil {
@@ -144,6 +147,12 @@ func TestReconnectWithToken(t *testing.T) {
 			}
 
 			ws.AssertNumberOfCalls(t, "Open", tc.wantOpens)
+
+			if tc.streamURL == "" {
+				ws.AssertNotCalled(t, "SetStreamURL", mock.Anything)
+			} else {
+				ws.AssertCalled(t, "SetStreamURL", tc.streamURL)
+			}
 		})
 	}
 }

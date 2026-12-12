@@ -12,8 +12,9 @@ type RoundTripTiming interface {
 	GetRoundTripTime() time.Duration
 }
 
-// RefreshTokenHandler is a function that retrieves a reconnection token.
-type RefreshTokenHandler func(context.Context) (string, error)
+// RefreshTokenHandler is a function that retrieves a reconnection token and stream URL.
+// An empty stream URL keeps the current one.
+type RefreshTokenHandler func(context.Context) (token string, streamURL string, err error)
 
 // IncomingMessageHandler is a function that handles incoming messages.
 type IncomingMessageHandler func(input []byte)

@@ -843,7 +843,7 @@ func TestOpenWithRetryWithError(t *testing.T) {
 
 	_, err = dataChannel.Open(
 		context.TODO(),
-		func(_ context.Context) (string, error) { return "", nil },
+		func(_ context.Context) (string, string, error) { return "", "", nil },
 		func(_ context.Context) error { return nil },
 	)
 	require.ErrorIs(t, err, ErrUnknownSessionType)

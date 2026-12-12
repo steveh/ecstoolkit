@@ -138,8 +138,8 @@ func (s *Session) RegisterStopHandler(handler datachannel.StopHandler) {
 	s.dataChannel.RegisterStopHandler(handler)
 }
 
-// getResumeSessionParams calls ResumeSession API and gets tokenvalue for reconnecting.
-func (s *Session) getResumeSessionParams(ctx context.Context) (string, error) {
+// getResumeSessionParams calls ResumeSession API and gets the token value and stream URL for reconnecting.
+func (s *Session) getResumeSessionParams(ctx context.Context) (string, string, error) {
 	resumeSessionInput := ssm.ResumeSessionInput{
 		SessionId: aws.String(s.sessionID),
 	}
@@ -148,12 +148,8 @@ func (s *Session) getResumeSessionParams(ctx context.Context) (string, error) {
 
 	resumeSessionOutput, err := s.ssmClient.ResumeSession(ctx, &resumeSessionInput)
 	if err != nil {
-		return "", fmt.Errorf("resuming session: %w", err)
+		return "", "", fmt.Errorf("resuming session: %w", err)
 	}
 
-	if resumeSessionOutput.TokenValue == nil {
-		return "", nil
-	}
-
-	return *resumeSessionOutput.TokenValue, nil
+	return aws.ToString(resumeSessionOutput.TokenValue), aws.ToString(resumeSessionOutput.StreamUrl), nil
 }

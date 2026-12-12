@@ -84,6 +84,16 @@ func TestWebSocketChannel_SetChannelToken(t *testing.T) {
 	assert.Equal(t, defaultChannelToken, channel.GetChannelToken())
 }
 
+func TestWebSocketChannel_SetStreamURL(t *testing.T) {
+	t.Parallel()
+
+	channel, err := NewWebSocketChannel("wss://example.invalid/old", defaultChannelToken, log.NewMockLog())
+	require.NoError(t, err)
+
+	channel.SetStreamURL(defaultStreamURL)
+	assert.Equal(t, defaultStreamURL, channel.GetStreamURL())
+}
+
 func TestWebSocketChannel_GetStreamURL(t *testing.T) {
 	t.Parallel()
 
