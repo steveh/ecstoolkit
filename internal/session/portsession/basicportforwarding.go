@@ -74,7 +74,7 @@ func (p *BasicPortForwarding) IsStreamNotSet() bool {
 	return p.stream == nil
 }
 
-// Stop closes the stream.
+// Stop closes the stream and the listener, so a pending read or accept returns.
 func (p *BasicPortForwarding) Stop() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -85,14 +85,17 @@ func (p *BasicPortForwarding) Stop() error {
 		}
 	}
 
+	if p.listener != nil {
+		if err := p.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			return fmt.Errorf("closing listener: %w", err)
+		}
+	}
+
 	return nil
 }
 
 // InitializeStreams establishes connection and initializes the stream.
 func (p *BasicPortForwarding) InitializeStreams(ctx context.Context, _ string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
 	if err := p.startLocalConn(ctx); err != nil {
 		return err
 	}
@@ -100,15 +103,16 @@ func (p *BasicPortForwarding) InitializeStreams(ctx context.Context, _ string) e
 	return nil
 }
 
-// ReadStream reads data from the stream.
+// ReadStream reads data from the stream. It holds no lock while it waits, so Stop can close the stream.
 func (p *BasicPortForwarding) ReadStream(ctx context.Context) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
 	msg := make([]byte, config.StreamDataPayloadSize)
 
 	for {
-		numBytes, err := p.stream.Read(msg)
+		p.mu.Lock()
+		stream := p.stream
+		p.mu.Unlock()
+
+		numBytes, err := stream.Read(msg)
 		if err != nil {
 			p.logger.Debug("Reading from port failed", "port", p.portParameters.PortNumber, "error", err)
 
@@ -148,31 +152,30 @@ func (p *BasicPortForwarding) WriteStream(outputMessage message.ClientMessage) e
 }
 
 // terminate ends the session: with the terminate flag if the agent supports it, otherwise with TerminateSession.
+// It stops the session even when that fails, so the session always ends.
 func (p *BasicPortForwarding) terminate(ctx context.Context) error {
 	terminateSessionSupported, err := version.DoesAgentSupportTerminateSessionFlag(p.session.GetAgentVersion())
 	if err != nil { //nomutant:conditionals-negation only chooses whether to log
 		p.logger.Error("Checking if agent supports terminate session flag", "error", err)
 	}
 
-	if !terminateSessionSupported {
-		if err := p.session.TerminateSession(ctx); err != nil {
-			return fmt.Errorf("terminating session: %w", err)
+	var remoteErr error
+
+	if terminateSessionSupported {
+		if err := p.session.SendFlag(ctx, message.TerminateSession); err != nil {
+			remoteErr = fmt.Errorf("sending terminate session flag: %w", err)
 		}
-
-		return nil
-	}
-
-	if err := p.session.SendFlag(ctx, message.TerminateSession); err != nil {
-		return fmt.Errorf("sending terminate session flag: %w", err)
+	} else if err := p.session.TerminateSession(ctx); err != nil {
+		remoteErr = fmt.Errorf("terminating session: %w", err)
 	}
 
 	p.logger.Debug("Exiting session", "sessionID", p.sessionID)
 
 	if err := p.Stop(); err != nil {
-		return fmt.Errorf("stopping session: %w", err)
+		return errors.Join(remoteErr, fmt.Errorf("stopping session: %w", err))
 	}
 
-	return nil
+	return remoteErr
 }
 
 // startLocalConn establishes a new local connection to forward remote server packets to.
@@ -188,6 +191,10 @@ func (p *BasicPortForwarding) startLocalConn(ctx context.Context) error {
 		return fmt.Errorf("starting local listener: %w", err)
 	}
 
+	p.mu.Lock()
+	p.listener = listener
+	p.mu.Unlock()
+
 	tcpConn, err := p.acceptConnection(listener)
 	if err != nil {
 		return fmt.Errorf("accepting connection: %w", err)
@@ -195,8 +202,9 @@ func (p *BasicPortForwarding) startLocalConn(ctx context.Context) error {
 
 	p.logger.Log(ctx, log.LevelTrace, "Connection accepted", "sessionID", p.sessionID)
 
-	p.listener = listener
+	p.mu.Lock()
 	p.stream = tcpConn
+	p.mu.Unlock()
 
 	return nil
 }
@@ -235,18 +243,24 @@ func (p *BasicPortForwarding) startLocalListener(portNumber string) (net.Listene
 
 // reconnect closes existing connection, listens to new connection and accept it.
 func (p *BasicPortForwarding) reconnect() error {
+	p.mu.Lock()
+	stream, listener := p.stream, p.listener
+	p.mu.Unlock()
+
 	// close existing connection as it is in a state from which data cannot be read
-	if err := p.stream.Close(); err != nil {
+	if err := stream.Close(); err != nil {
 		return fmt.Errorf("closing existing stream: %w", err)
 	}
 
 	// wait for new connection on listener and accept it
-	conn, err := p.acceptConnection(p.listener)
+	conn, err := p.acceptConnection(listener)
 	if err != nil {
 		return fmt.Errorf("accepting connection: %w", err)
 	}
 
+	p.mu.Lock()
 	p.stream = conn
+	p.mu.Unlock()
 
 	return nil
 }
