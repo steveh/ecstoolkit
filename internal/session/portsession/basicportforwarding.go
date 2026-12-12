@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"os"
 	"strconv"
 	"sync"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/steveh/ecstoolkit/internal/config"
 	"github.com/steveh/ecstoolkit/internal/message"
 	"github.com/steveh/ecstoolkit/internal/session"
-	"github.com/steveh/ecstoolkit/internal/session/sessionutil"
 	"github.com/steveh/ecstoolkit/internal/version"
 	"github.com/steveh/ecstoolkit/log"
 )
@@ -42,7 +40,6 @@ type BasicPortForwarding struct {
 	portParameters   PortParameters
 	session          session.ISessionSubTypeSupport
 	logger           *slog.Logger
-	signals          <-chan os.Signal // nil means listen for control signals
 	buildListener    BuildListenerFunc
 	acceptConnection AcceptConnectionFunc
 	mu               sync.Mutex
@@ -53,10 +50,8 @@ func NewBasicPortForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
 	logger *slog.Logger,
-	signals <-chan os.Signal,
 ) *BasicPortForwarding {
 	return &BasicPortForwarding{
-		signals:        signals,
 		portParameters: portParameters,
 		session:        sess,
 		sessionID:      sess.GetSessionID(),
@@ -150,27 +145,6 @@ func (p *BasicPortForwarding) WriteStream(outputMessage message.ClientMessage) e
 	}
 
 	return nil
-}
-
-// HandleControlSignals handles terminate signals.
-//
-//nomutant:all wiring only; the response to a signal is in terminate.
-func (p *BasicPortForwarding) HandleControlSignals(ctx context.Context) error {
-	signals, stop := sessionutil.NotifySignals(p.signals)
-	defer stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-signals:
-			p.logger.Debug("Terminate signal received, exiting.")
-
-			if err := p.terminate(ctx); err != nil {
-				return err
-			}
-		}
-	}
 }
 
 // terminate ends the session: with the terminate flag if the agent supports it, otherwise with TerminateSession.

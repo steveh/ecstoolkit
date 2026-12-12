@@ -12,9 +12,8 @@ import (
 )
 
 var (
-	errSignals = errors.New("signals failed")
-	errInit    = errors.New("init failed")
-	errRead    = errors.New("read failed")
+	errInit = errors.New("init failed")
+	errRead = errors.New("read failed")
 )
 
 // versionOnlySession answers GetAgentVersion; SetSessionHandlers needs nothing else.
@@ -26,18 +25,17 @@ func (versionOnlySession) GetAgentVersion() string { return "3.0.0.0" }
 
 // stubPortSession returns fixed errors from the calls SetSessionHandlers and Stop make.
 type stubPortSession struct {
-	signalsErr error
-	initErr    error
-	readErr    error
-	stopErr    error
+	initErr error
+	readErr error
+	stopErr error
 }
 
 func (s stubPortSession) IsStreamNotSet() bool                            { return false }
-func (s stubPortSession) HandleControlSignals(context.Context) error      { return s.signalsErr }
 func (s stubPortSession) InitializeStreams(context.Context, string) error { return s.initErr }
 func (s stubPortSession) ReadStream(context.Context) error                { return s.readErr }
 func (s stubPortSession) WriteStream(message.ClientMessage) error         { return nil }
 func (s stubPortSession) Stop() error                                     { return s.stopErr }
+func (s stubPortSession) terminate(context.Context) error                 { return nil }
 
 func TestSetSessionHandlersReturns(t *testing.T) {
 	t.Parallel()
@@ -47,8 +45,7 @@ func TestSetSessionHandlersReturns(t *testing.T) {
 		stub    stubPortSession
 		wantErr error
 	}{
-		{name: "nil when signals and the stream both finish cleanly"},
-		{name: "the control signal error", stub: stubPortSession{signalsErr: errSignals}, wantErr: errSignals},
+		{name: "nil when the stream finishes cleanly"},
 		{name: "the stream initialisation error", stub: stubPortSession{initErr: errInit}, wantErr: errInit},
 		{name: "the read error", stub: stubPortSession{readErr: errRead}, wantErr: errRead},
 	}

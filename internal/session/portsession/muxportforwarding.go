@@ -47,7 +47,6 @@ type MuxPortForwarding struct {
 	muxClient      *MuxClient
 	mgsConn        *MgsConn
 	logger         *slog.Logger
-	signals        <-chan os.Signal // nil means listen for control signals
 }
 
 // NewMuxPortForwarding creates a new MuxPortForwarding instance.
@@ -55,10 +54,8 @@ func NewMuxPortForwarding(
 	sess session.ISessionSubTypeSupport,
 	portParameters PortParameters,
 	logger *slog.Logger,
-	signals <-chan os.Signal,
 ) *MuxPortForwarding {
 	return &MuxPortForwarding{
-		signals:        signals,
 		portParameters: portParameters,
 		session:        sess,
 		sessionID:      sess.GetSessionID(),
@@ -203,38 +200,20 @@ func (p *MuxPortForwarding) WriteStream(outputMessage message.ClientMessage) err
 	return nil
 }
 
-// HandleControlSignals handles terminate signals.
-//
-//nomutant:all wiring only; the response to a signal is in terminate.
-func (p *MuxPortForwarding) HandleControlSignals(ctx context.Context) error {
-	signals, stop := sessionutil.NotifySignals(p.signals)
-	defer stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-signals:
-			p.logger.Debug("Terminate signal received, exiting.")
-
-			return p.terminate(ctx)
-		}
-	}
-}
-
-// terminate sends the terminate flag to the agent and stops the session.
+// terminate sends the terminate flag to the agent and stops the session, even when the flag cannot be sent.
 func (p *MuxPortForwarding) terminate(ctx context.Context) error {
+	var flagErr error
 	if err := p.session.SendFlag(ctx, message.TerminateSession); err != nil {
-		return fmt.Errorf("sending TerminateSession flag: %w", err)
+		flagErr = fmt.Errorf("sending TerminateSession flag: %w", err)
 	}
 
 	p.logger.Debug("Exiting session", "sessionID", p.sessionID)
 
 	if err := p.Stop(); err != nil {
-		return fmt.Errorf("stopping session: %w", err)
+		return errors.Join(flagErr, fmt.Errorf("stopping session: %w", err))
 	}
 
-	return nil
+	return flagErr
 }
 
 // cleanUp deletes unix socket file.

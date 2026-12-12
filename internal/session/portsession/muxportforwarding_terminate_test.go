@@ -35,7 +35,7 @@ func TestMuxPortForwardingTerminate(t *testing.T) {
 		assert.NoFileExists(t, socketFile)
 	})
 
-	t.Run("does not stop the session when the flag cannot be sent", func(t *testing.T) {
+	t.Run("stops the session when the flag cannot be sent", func(t *testing.T) {
 		t.Parallel()
 
 		sess := &recordingSession{flagErr: errFlagFailed}
@@ -43,7 +43,7 @@ func TestMuxPortForwardingTerminate(t *testing.T) {
 		p := &MuxPortForwarding{session: sess, socketFile: socketFile, logger: slog.New(slog.DiscardHandler)}
 
 		require.ErrorIs(t, p.terminate(t.Context()), errFlagFailed)
-		assert.FileExists(t, socketFile)
+		assert.NoFileExists(t, socketFile)
 	})
 
 	t.Run("reports a failure to stop the session", func(t *testing.T) {

@@ -7,11 +7,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"os"
-	"os/signal"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -65,60 +62,6 @@ func TestInitialize(t *testing.T) {
 	require.NoError(t, err, "Initialize port session")
 
 	assert.Equal(t, shellSession.session, session)
-}
-
-//nolint:paralleltest // uses signal handling
-func TestHandleControlSignals(t *testing.T) {
-	mockLogger := slog.New(slog.DiscardHandler)
-	mockDataChannel := &dataChannelMock.IDataChannel{}
-
-	sess, err := session.NewSession(nil, mockDataChannel, "", mockLogger, io.Discard)
-	require.NoError(t, err)
-
-	shellSession := ShellSession{
-		logger:  mockLogger,
-		session: sess,
-	}
-
-	waitCh := make(chan int, 1)
-	counter := 0
-	sendDataMessage := func() error {
-		counter++
-
-		return errMock
-	}
-	mockDataChannel.On("SendInputDataMessage", mock.Anything, mock.Anything, mock.Anything).Return(sendDataMessage())
-
-	signalCh := make(chan os.Signal, 1)
-
-	go func() {
-		p, err := os.FindProcess(os.Getpid())
-		if err != nil {
-			t.Errorf("Failed to find process: %v", err)
-
-			return
-		}
-
-		signal.Notify(signalCh, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP)
-
-		go func() {
-			err := shellSession.HandleControlSignals(context.TODO())
-			assert.ErrorIs(t, err, errMock)
-		}()
-
-		if err := p.Signal(syscall.SIGINT); err != nil {
-			t.Errorf("Failed to send signal: %v", err)
-
-			return
-		}
-
-		time.Sleep(200 * time.Millisecond)
-		close(waitCh)
-	}()
-
-	<-waitCh
-	assert.Equal(t, syscall.SIGINT, <-signalCh)
-	assert.Equal(t, 1, counter)
 }
 
 func TestSendInputDataMessageWithPayloadTypeSize(t *testing.T) {

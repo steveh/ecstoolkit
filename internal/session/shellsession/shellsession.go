@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/steveh/ecstoolkit/internal/config"
@@ -45,7 +44,6 @@ type ShellSession struct {
 	escape        escapeFilter
 	in            io.Reader
 	out           io.Writer
-	signals       <-chan os.Signal
 	fd            int
 	terminal      bool // whether fd is a terminal; when not, raw mode and resizing are skipped
 }
@@ -66,7 +64,6 @@ func NewShellSession(logger *slog.Logger, sess session.ISessionSupport, streams 
 		terminate:     sess.TerminateSession,
 		in:            streams.Stdin,
 		out:           streams.Stdout,
-		signals:       streams.Signals,
 		fd:            fd,
 		terminal:      terminal,
 	}
@@ -87,10 +84,13 @@ func (s *ShellSession) Name() string {
 	return config.ShellPluginName
 }
 
-// SetSessionHandlers sets up handlers for terminal input, resizing, and control signals.
+// SetSessionHandlers sets up handlers for terminal input and resizing. Cancelling ctx
+// ends the remote session and returns ctx.Err().
 //
-//nomutant:all wiring only; the restore error handling is in withRestoreError.
+//nomutant:all wiring only; the restore error handling is in withRestoreError and ending on cancellation in sessionutil.EndOnCancel.
 func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
+	caller := ctx
+
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -107,34 +107,31 @@ func (s *ShellSession) SetSessionHandlers(ctx context.Context) (err error) {
 		}()
 	}
 
-	eg, ctx := errgroup.WithContext(ctx)
+	return sessionutil.EndOnCancel(caller, func() error {
+		eg, ctx := errgroup.WithContext(ctx)
 
-	// handle re-size
-	eg.Go(func() error {
-		return s.handleTerminalResize(ctx)
-	})
+		// handle re-size
+		eg.Go(func() error {
+			return s.handleTerminalResize(ctx)
+		})
 
-	// handle control signals
-	eg.Go(func() error {
-		return s.HandleControlSignals(ctx)
-	})
+		// handles keyboard input
+		eg.Go(func() error {
+			return s.handleKeyboardInput(ctx)
+		})
 
-	// handles keyboard input
-	eg.Go(func() error {
-		return s.handleKeyboardInput(ctx)
-	})
-
-	if s.terminal {
-		if _, err := term.MakeRaw(s.fd); err != nil {
-			return fmt.Errorf("setting terminal to raw mode: %w", err)
+		if s.terminal {
+			if _, err := term.MakeRaw(s.fd); err != nil {
+				return fmt.Errorf("setting terminal to raw mode: %w", err)
+			}
 		}
-	}
 
-	if err := eg.Wait(); err != nil {
-		return fmt.Errorf("waiting for goroutine group: %w", err)
-	}
+		if err := eg.Wait(); err != nil {
+			return fmt.Errorf("waiting for goroutine group: %w", err)
+		}
 
-	return nil
+		return nil
+	}, s.end)
 }
 
 // ProcessStreamMessagePayload prints payload received on datachannel to console.
@@ -156,23 +153,10 @@ func (s *ShellSession) Stop() error {
 	return nil
 }
 
-// HandleControlSignals handles control signals when given by user.
-//
-//nomutant:all wiring only; the response to a signal is in forwardSignal.
-func (s *ShellSession) HandleControlSignals(ctx context.Context) error {
-	signals, stop := sessionutil.NotifySignals(s.signals)
-	defer stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case sig := <-signals:
-			if err := s.forwardSignal(ctx, sig); err != nil {
-				return err
-			}
-		}
-	}
+// end terminates the remote session and stops this one. It stops even when
+// TerminateSession fails, so the user can always get out of an unresponsive session.
+func (s *ShellSession) end(ctx context.Context) error {
+	return errors.Join(s.terminate(ctx), s.Stop())
 }
 
 // withRestoreError returns err, or the restore error when err is nil.
@@ -189,20 +173,6 @@ func (s *ShellSession) withRestoreError(err, restoreErr error) error {
 	s.logger.Error("Error restoring terminal state", "error", restoreErr)
 
 	return err
-}
-
-// forwardSignal sends the terminal byte for a control signal to the agent, and ignores other signals.
-func (s *ShellSession) forwardSignal(ctx context.Context, sig os.Signal) error {
-	b, ok := sessionutil.SignalsByteMap[sig]
-	if !ok {
-		return nil
-	}
-
-	if err := s.session.SendInputDataMessage(ctx, message.Output, []byte{b}); err != nil {
-		return fmt.Errorf("sending control signal: %w", err)
-	}
-
-	return nil
 }
 
 // handleTerminalResize checks size of terminal every 500ms and sends size data.
@@ -324,8 +294,7 @@ func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 			if terminate {
 				s.logger.Debug("Escape sequence ~. received, terminating session")
 
-				// Stop even when TerminateSession fails: ~. is the way out of an unresponsive session.
-				if err := errors.Join(s.terminate(ctx), s.Stop()); err != nil {
+				if err := s.end(ctx); err != nil {
 					return fmt.Errorf("terminating session on escape sequence: %w", err)
 				}
 
