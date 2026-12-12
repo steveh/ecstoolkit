@@ -1371,3 +1371,31 @@ func TestSerializeClientMessageMessageTypeLength(t *testing.T) {
 		})
 	}
 }
+
+func TestGetULongSign(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		value   int64
+		want    uint64
+		wantErr error
+	}{
+		{name: "reads zero", value: 0, want: 0},
+		{name: "reads one", value: 1, want: 1},
+		{name: "rejects a negative value", value: -1, wantErr: message.ErrNegative},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			input := make([]byte, 8)
+			require.NoError(t, message.PutLong(input, 0, tc.value))
+
+			got, err := message.GetULong(input, 0)
+
+			require.ErrorIs(t, err, tc.wantErr)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
