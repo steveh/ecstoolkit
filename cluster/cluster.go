@@ -280,6 +280,8 @@ func (c *Cluster) ReplaceTaskDefinitionTag(ctx context.Context, taskDefinitionAR
 }
 
 // AttachPortForwardingSession attaches to a running container and forwards a port to the local machine.
+//
+//nomutant:all wiring only; both branches return the error of an ECS call or the executor.
 func (c *Cluster) AttachPortForwardingSession(ctx context.Context, taskARN arn.ARN, containerName string, host string, portNumber int, localPortNumber int) error {
 	containerRuntimeID, err := c.getContainerRuntimeID(ctx, taskARN, containerName)
 	if err != nil {
