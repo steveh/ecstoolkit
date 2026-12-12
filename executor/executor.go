@@ -28,6 +28,9 @@ var (
 	// ErrInvalidARN indicates that the provided ARN is invalid.
 	ErrInvalidARN = errors.New("invalid ARN")
 
+	// ErrIncompleteSession indicates that AWS started a session without a session ID or stream URL.
+	ErrIncompleteSession = errors.New("session response is missing the session ID or stream URL")
+
 	// ErrInvalidSessionType indicates that the provided session type is invalid.
 	ErrInvalidSessionType = errors.New("invalid session type")
 )
@@ -102,7 +105,7 @@ func (e *Executor) PortForwardSession(ctx context.Context, options *PortForwardS
 		return fmt.Errorf("start session: %w", err)
 	}
 
-	sess, err := e.newSession(targetID, *ss.SessionId, *ss.StreamUrl, *ss.TokenValue)
+	sess, err := e.newSession(targetID, ss.SessionId, ss.StreamUrl, ss.TokenValue)
 	if err != nil {
 		return err
 	}
@@ -138,7 +141,11 @@ func (e *Executor) ShellSession(ctx context.Context, options *ShellSessionOption
 		return fmt.Errorf("execute command: %w", err)
 	}
 
-	sess, err := e.newSession(targetID, *ex.Session.SessionId, *ex.Session.StreamUrl, *ex.Session.TokenValue)
+	if ex.Session == nil {
+		return ErrIncompleteSession
+	}
+
+	sess, err := e.newSession(targetID, ex.Session.SessionId, ex.Session.StreamUrl, ex.Session.TokenValue)
 	if err != nil {
 		return err
 	}
@@ -150,13 +157,20 @@ func (e *Executor) ShellSession(ctx context.Context, options *ShellSessionOption
 	return nil
 }
 
-func (e *Executor) newSession(targetID, sessionID, streamURL, tokenValue string) (*session.Session, error) {
+// newSession builds a session from the fields AWS returned. A missing token is sent as an empty one.
+func (e *Executor) newSession(targetID string, sessionIDPtr, streamURLPtr, tokenValue *string) (*session.Session, error) {
+	if sessionIDPtr == nil || streamURLPtr == nil {
+		return nil, ErrIncompleteSession
+	}
+
+	sessionID, streamURL := *sessionIDPtr, *streamURLPtr
+
 	clientID, err := uuid.NewRandom()
 	if err != nil {
 		return nil, fmt.Errorf("generate UUID: %w", err)
 	}
 
-	wsChannel, err := communicator.NewWebSocketChannel(streamURL, tokenValue, e.logger)
+	wsChannel, err := communicator.NewWebSocketChannel(streamURL, aws.ToString(tokenValue), e.logger)
 	if err != nil {
 		return nil, fmt.Errorf("creating websocket channel: %w", err)
 	}

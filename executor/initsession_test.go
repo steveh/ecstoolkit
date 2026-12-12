@@ -6,6 +6,7 @@ import (
 	"net"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/steveh/ecstoolkit/config"
 	"github.com/steveh/ecstoolkit/log"
 	"github.com/stretchr/testify/assert"
@@ -33,7 +34,7 @@ func TestNewSessionPlugin(t *testing.T) {
 
 			e := &Executor{logger: log.NewMockLog()}
 
-			sess, err := e.newSession("ecs:cluster_task_runtime", "session-1", "wss://example.invalid/stream", "token")
+			sess, err := e.newSession("ecs:cluster_task_runtime", aws.String("session-1"), aws.String("wss://example.invalid/stream"), aws.String("token"))
 			require.NoError(t, err)
 
 			plugin, err := newSessionPlugin(e.logger, sess, tc.sessionType)
