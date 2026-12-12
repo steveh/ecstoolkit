@@ -1343,3 +1343,31 @@ func TestDeserializeAgentMessageWithChannelClosed(t *testing.T) {
 	assert.Equal(t, sessionID, deserializedChannelClosed.SessionID)
 	assert.Equal(t, "destination-id", deserializedChannelClosed.DestinationID)
 }
+
+func TestSerializeClientMessageMessageTypeLength(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		length  int
+		wantErr error
+	}{
+		{name: "accepts a message type that fills its field", length: message.ClientMessageMessageTypeLength},
+		{name: "rejects a message type one byte too long", length: message.ClientMessageMessageTypeLength + 1, wantErr: message.ErrNotEnoughSpace},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			clientMessage := message.ClientMessage{
+				MessageType: strings.Repeat("m", tc.length),
+				MessageID:   uuid.New(),
+				Payload:     []byte("p"),
+			}
+
+			_, err := clientMessage.SerializeClientMessage()
+
+			require.ErrorIs(t, err, tc.wantErr)
+		})
+	}
+}
