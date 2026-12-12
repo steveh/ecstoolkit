@@ -201,6 +201,8 @@ func (p *MuxPortForwarding) WriteStream(outputMessage message.ClientMessage) err
 }
 
 // HandleControlSignals handles terminate signals.
+//
+//nomutant:all wiring only; the response to a signal is in terminate.
 func (p *MuxPortForwarding) HandleControlSignals(ctx context.Context) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, sessionutil.ControlSignals...)
@@ -212,19 +214,24 @@ func (p *MuxPortForwarding) HandleControlSignals(ctx context.Context) error {
 		case <-signals:
 			p.logger.Debug("Terminate signal received, exiting.")
 
-			if err := p.session.SendFlag(message.TerminateSession); err != nil {
-				return fmt.Errorf("sending TerminateSession flag: %w", err)
-			}
-
-			p.logger.Debug("Exiting session", "sessionID", p.sessionID)
-
-			if err := p.Stop(); err != nil {
-				return fmt.Errorf("stopping session: %w", err)
-			}
-
-			return nil
+			return p.terminate()
 		}
 	}
+}
+
+// terminate sends the terminate flag to the agent and stops the session.
+func (p *MuxPortForwarding) terminate() error {
+	if err := p.session.SendFlag(message.TerminateSession); err != nil {
+		return fmt.Errorf("sending TerminateSession flag: %w", err)
+	}
+
+	p.logger.Debug("Exiting session", "sessionID", p.sessionID)
+
+	if err := p.Stop(); err != nil {
+		return fmt.Errorf("stopping session: %w", err)
+	}
+
+	return nil
 }
 
 // cleanUp deletes unix socket file.
