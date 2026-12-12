@@ -321,3 +321,28 @@ func TestWebSocketChannel_ReadMessage(t *testing.T) {
 	_, err = websocketchannel.ReadMessage()
 	assert.Error(t, err)
 }
+
+func TestSendMessageRejectsOnlyEmptyInput(t *testing.T) {
+	t.Parallel()
+
+	srv := httptest.NewServer(http.HandlerFunc(handlerToBeTested))
+	t.Cleanup(srv.Close)
+
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+
+	u.Scheme = "ws"
+
+	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, log.NewMockLog())
+	require.NoError(t, err)
+	require.NoError(t, websocketchannel.Open())
+
+	t.Cleanup(func() { _ = websocketchannel.Close() })
+
+	require.ErrorIs(t, websocketchannel.SendMessage([]byte{}, websocket.TextMessage), ErrEmptyInput)
+	require.NoError(t, websocketchannel.SendMessage([]byte("x"), websocket.TextMessage))
+
+	rawMessage, err := websocketchannel.ReadMessage()
+	require.NoError(t, err)
+	assert.Equal(t, "echo x", string(rawMessage))
+}
