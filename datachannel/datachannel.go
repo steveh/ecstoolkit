@@ -1030,7 +1030,7 @@ func (c *DataChannel) handleUnexpectedSequenceMessage(outputMessage message.Clie
 
 	// If incoming message sequence number is greater then expected sequence number and incomingMessageBuffer has capacity,
 	// add message to incomingMessageBuffer and send acknowledgement
-	if outputMessage.SequenceNumber > expectedSeq {
+	if outputMessage.SequenceNumber > expectedSeq { //nomutant:conditionals-boundary the only caller passes sequence numbers other than the expected one
 		c.logger.Debug("Received sequence number is higher than expected", "receivedSequence", outputMessage.SequenceNumber, "expectedSequence", expectedSeq)
 
 		if !c.incomingMessageBuffer.IsFull() {
