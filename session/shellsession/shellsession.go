@@ -179,48 +179,61 @@ func (s *ShellSession) forwardSignal(sig os.Signal) error {
 }
 
 // handleTerminalResize checks size of terminal every 500ms and sends size data.
+//
+//nomutant:all wiring only; the size check is in sendSizeIfChanged.
 func (s *ShellSession) handleTerminalResize(ctx context.Context) error {
-	const (
-		defaultWidth  = 300
-		defaultHeight = 100
-	)
-
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		default:
-			width, height, err := s.getTerminalSize()
-			if err != nil {
-				s.logger.Error("Error getting size of terminal", "error", err)
-
-				width = defaultWidth
-				height = defaultHeight
-			}
-
-			if s.SizeData.Rows != height || s.SizeData.Cols != width {
-				sizeData := message.SizeData{
-					Cols: width,
-					Rows: height,
-				}
-
-				s.SizeData = sizeData
-
-				inputSizeData, err := json.Marshal(sizeData)
-				if err != nil {
-					return fmt.Errorf("marshalling size data: %w", err)
-				}
-
-				s.logger.Debug("Sending input size data", "data", string(inputSizeData))
-
-				if err = s.session.SendInputDataMessage(message.Size, inputSizeData); err != nil {
-					return fmt.Errorf("sending size data: %w", err)
-				}
+			if err := s.sendSizeIfChanged(); err != nil {
+				return err
 			}
 
 			time.Sleep(ResizeSleepInterval)
 		}
 	}
+}
+
+// sendSizeIfChanged sends the terminal size to the agent when it differs from the last size sent.
+func (s *ShellSession) sendSizeIfChanged() error {
+	const (
+		defaultWidth  = 300
+		defaultHeight = 100
+	)
+
+	width, height, err := s.getTerminalSize()
+	if err != nil {
+		s.logger.Error("Error getting size of terminal", "error", err)
+
+		width = defaultWidth
+		height = defaultHeight
+	}
+
+	if s.SizeData.Rows == height && s.SizeData.Cols == width {
+		return nil
+	}
+
+	sizeData := message.SizeData{
+		Cols: width,
+		Rows: height,
+	}
+
+	s.SizeData = sizeData
+
+	inputSizeData, err := json.Marshal(sizeData)
+	if err != nil {
+		return fmt.Errorf("marshalling size data: %w", err)
+	}
+
+	s.logger.Debug("Sending input size data", "data", string(inputSizeData))
+
+	if err = s.session.SendInputDataMessage(message.Size, inputSizeData); err != nil {
+		return fmt.Errorf("sending size data: %w", err)
+	}
+
+	return nil
 }
 
 // If running from IDE GetTerminalSizeCall will not work. Supply a fixed width and height value.
