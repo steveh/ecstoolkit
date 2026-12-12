@@ -86,7 +86,8 @@ func GetULong(byteArray []byte, offset int) (uint64, error) {
 // GetLong gets a long integer value from a byte array starting from the specified offset. 64 bit.
 func GetLong(byteArray []byte, offset int) (int64, error) {
 	byteArrayLength := len(byteArray)
-	if offset > byteArrayLength-1 || offset+longLength > byteArrayLength || offset < 0 {
+	// offset past the end is caught by offset+longLength > byteArrayLength.
+	if offset+longLength > byteArrayLength || offset < 0 {
 		return 0, fmt.Errorf("%w: offset %d, longLength %d, byteArrayLength %d", ErrOffsetOutside, offset, longLength, byteArrayLength)
 	}
 
