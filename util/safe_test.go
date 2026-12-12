@@ -59,3 +59,34 @@ func TestSafeInt32(t *testing.T) {
 		})
 	}
 }
+
+func TestSafeInt64(t *testing.T) {
+	t.Parallel()
+
+	t.Run("converts a signed value unchecked", func(t *testing.T) {
+		t.Parallel()
+
+		got, err := util.SafeInt64(int32(-5))
+
+		require.NoError(t, err)
+		assert.Equal(t, int64(-5), got)
+	})
+
+	t.Run("converts the largest int64 from an unsigned value", func(t *testing.T) {
+		t.Parallel()
+
+		got, err := util.SafeInt64(uint64(math.MaxInt64))
+
+		require.NoError(t, err)
+		assert.Equal(t, int64(math.MaxInt64), got)
+	})
+
+	t.Run("rejects an unsigned value above the int64 range", func(t *testing.T) {
+		t.Parallel()
+
+		got, err := util.SafeInt64(uint64(math.MaxInt64) + 1)
+
+		require.ErrorIs(t, err, util.ErrOverflow)
+		assert.Zero(t, got)
+	})
+}
