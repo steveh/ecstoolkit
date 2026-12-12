@@ -17,19 +17,12 @@ import (
 	autoscalingtypes "github.com/aws/aws-sdk-go-v2/service/applicationautoscaling/types"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
 	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
-	"github.com/aws/aws-sdk-go-v2/service/kms"
-	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
-	"github.com/steveh/ecstoolkit/executor"
 )
 
 var (
 	// ErrServiceNotFound is returned when a requested service cannot be found in the cluster.
 	ErrServiceNotFound = errors.New("service not found")
-	// ErrContainerNotFound is returned when a requested container cannot be found in a task.
-	ErrContainerNotFound = errors.New("container not found")
-	// ErrTaskNotFound is returned when a requested task cannot be found in the cluster.
-	ErrTaskNotFound = errors.New("task not found")
 	// ErrNoTasks is returned when there are no running tasks in the service.
 	ErrNoTasks = errors.New("no tasks running")
 	// ErrInvalidImage is returned when the image format is not valid.
@@ -57,19 +50,14 @@ type Cluster struct {
 	region            string
 	userID            string
 	accountID         string
-	executor          *executor.Executor
 	logger            *slog.Logger
 }
 
 // NewCluster creates a new Cluster instance with the provided AWS configuration and cluster name.
 func NewCluster(awsCfg aws.Config, clusterName string, logger *slog.Logger) *Cluster {
 	ecsClient := ecs.NewFromConfig(awsCfg)
-	kmsClient := kms.NewFromConfig(awsCfg)
-	ssmClient := ssm.NewFromConfig(awsCfg)
 	stsClient := sts.NewFromConfig(awsCfg)
 	autoscalingClient := applicationautoscaling.NewFromConfig(awsCfg)
-
-	exec := executor.NewExecutor(ecsClient, kmsClient, ssmClient, logger)
 
 	return &Cluster{
 		region:            awsCfg.Region,
@@ -77,7 +65,6 @@ func NewCluster(awsCfg aws.Config, clusterName string, logger *slog.Logger) *Clu
 		stsClient:         stsClient,
 		autoscalingClient: autoscalingClient,
 		clusterName:       clusterName,
-		executor:          exec,
 		logger:            logger.With("subsystem", "Cluster"),
 	}
 }
@@ -281,73 +268,6 @@ func (c *Cluster) ReplaceTaskDefinitionTag(ctx context.Context, taskDefinitionAR
 	}
 
 	return replacementARN, nil
-}
-
-// AttachPortForwardingSession attaches to a running container and forwards a port to the local machine.
-//
-//nomutant:all wiring only; both branches return the error of an ECS call or the executor.
-func (c *Cluster) AttachPortForwardingSession(ctx context.Context, taskARN arn.ARN, containerName string, host string, portNumber int, localPortNumber int) error {
-	containerRuntimeID, err := c.getContainerRuntimeID(ctx, taskARN, containerName)
-	if err != nil {
-		return err
-	}
-
-	if err := c.executor.PortForwardSession(ctx, &executor.PortForwardSessionOptions{
-		ClusterName:        c.clusterName,
-		TaskARN:            taskARN.String(),
-		ContainerRuntimeID: containerRuntimeID,
-		Host:               host,
-		PortNumber:         portNumber,
-		LocalPortNumber:    localPortNumber,
-	}); err != nil {
-		return fmt.Errorf("starting port forwarding session: %w", err)
-	}
-
-	return nil
-}
-
-// AttachShellSession attaches to a running container and executes a command in a shell session.
-//
-//nomutant:all wiring only; the command quoting is in shellCommand.
-func (c *Cluster) AttachShellSession(ctx context.Context, taskARN arn.ARN, containerName string, command []string) error {
-	containerRuntimeID, err := c.getContainerRuntimeID(ctx, taskARN, containerName)
-	if err != nil {
-		return err
-	}
-
-	c.logger.Debug("Attaching shell session", "taskARN", taskARN.String(), "containerName", containerName, "containerRuntimeID", containerRuntimeID)
-
-	commandStr := shellCommand(command)
-
-	c.logger.Debug("Command to execute", "command", commandStr)
-
-	if err := c.executor.ShellSession(ctx, &executor.ShellSessionOptions{
-		ClusterName:        c.clusterName,
-		TaskARN:            taskARN.String(),
-		ContainerName:      containerName,
-		ContainerRuntimeID: containerRuntimeID,
-		Command:            commandStr,
-	}); err != nil {
-		return fmt.Errorf("starting shell session: %w", err)
-	}
-
-	return nil
-}
-
-// shellCommand joins command into one shell string, single-quoting every argument after the first.
-func shellCommand(command []string) string {
-	escapedCommandParts := make([]string, len(command))
-
-	for i, part := range command {
-		escapedPart := part
-		if i > 0 {
-			escapedPart = "'" + strings.ReplaceAll(part, "'", `'\''`) + "'"
-		}
-
-		escapedCommandParts[i] = escapedPart
-	}
-
-	return strings.Join(escapedCommandParts, " ")
 }
 
 // Deploy updates a service with a new task definition.
@@ -579,42 +499,6 @@ func (c *Cluster) getCallerIdentity(ctx context.Context) error {
 	c.accountID = *res.Account
 
 	return nil
-}
-
-//nomutant:all wiring only; the container search is in containerRuntimeID.
-func (c *Cluster) getContainerRuntimeID(ctx context.Context, taskARN arn.ARN, containerName string) (string, error) {
-	c.logger.Debug("Describing task", "taskARN", taskARN.String())
-
-	describe, err := c.ecsClient.DescribeTasks(ctx, &ecs.DescribeTasksInput{
-		Cluster: aws.String(c.clusterName),
-		Tasks:   []string{taskARN.String()},
-	})
-	if err != nil {
-		return "", fmt.Errorf("describing tasks: %w", err)
-	}
-
-	return containerRuntimeID(describe.Tasks, containerName)
-}
-
-// containerRuntimeID returns the runtime ID of the named container in the tasks.
-func containerRuntimeID(tasks []ecstypes.Task, containerName string) (string, error) {
-	if len(tasks) == 0 {
-		return "", ErrTaskNotFound
-	}
-
-	for _, t := range tasks {
-		for _, c := range t.Containers {
-			if c.Name == nil || c.RuntimeId == nil {
-				continue
-			}
-
-			if *c.Name == containerName {
-				return *c.RuntimeId, nil
-			}
-		}
-	}
-
-	return "", ErrContainerNotFound
 }
 
 //nomutant:all wiring only; the one branch returns the Application Auto Scaling call's error.

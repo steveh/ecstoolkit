@@ -11,19 +11,19 @@ func TestPortForwardDocument(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		options    PortForwardSessionOptions
+		options    PortForwardOptions
 		wantDoc    string
 		wantParams map[string][]string
 	}{
 		{
 			name:       "forwards to the container without a host",
-			options:    PortForwardSessionOptions{PortNumber: 5432, LocalPortNumber: 15432},
+			options:    PortForwardOptions{RemotePort: 5432, LocalPort: 15432},
 			wantDoc:    "AWS-StartPortForwardingSession",
 			wantParams: map[string][]string{"portNumber": {"5432"}, "localPortNumber": {"15432"}},
 		},
 		{
 			name:       "forwards to a remote host",
-			options:    PortForwardSessionOptions{Host: "db.internal", PortNumber: 5432, LocalPortNumber: 15432},
+			options:    PortForwardOptions{Host: "db.internal", RemotePort: 5432, LocalPort: 15432},
 			wantDoc:    "AWS-StartPortForwardingSessionToRemoteHost",
 			wantParams: map[string][]string{"portNumber": {"5432"}, "localPortNumber": {"15432"}, "host": {"db.internal"}},
 		},

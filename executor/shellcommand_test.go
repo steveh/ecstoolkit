@@ -1,4 +1,4 @@
-package cluster
+package executor
 
 import (
 	"testing"

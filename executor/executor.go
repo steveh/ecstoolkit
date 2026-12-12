@@ -1,4 +1,4 @@
-// Package executor implements ECS task execution and session management.
+// Package executor connects to containers in ECS tasks through SSM sessions.
 package executor
 
 import (
@@ -9,10 +9,12 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
 	"github.com/aws/aws-sdk-go-v2/service/ecs"
+	ecstypes "github.com/aws/aws-sdk-go-v2/service/ecs/types"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/google/uuid"
@@ -33,28 +35,41 @@ var (
 
 	// ErrInvalidSessionType indicates that the provided session type is invalid.
 	ErrInvalidSessionType = errors.New("invalid session type")
+
+	// ErrTaskNotFound indicates that the target task does not exist.
+	ErrTaskNotFound = errors.New("task not found")
+
+	// ErrContainerNotFound indicates that the target task has no running container with the target name.
+	ErrContainerNotFound = errors.New("container not found")
+
+	// ErrAgentTaskStopped indicates the task stopped before its Execute Command agent became ready.
+	ErrAgentTaskStopped = errors.New("task stopped before exec agent became ready")
 )
 
-// PortForwardSessionOptions contains the configuration options for port forwarding sessions.
-type PortForwardSessionOptions struct {
-	ClusterName        string
-	TaskARN            string
-	ContainerRuntimeID string
-	Host               string
-	PortNumber         int
-	LocalPortNumber    int
+const agentPollInterval = 3 * time.Second //nomutant:arithmetic-base constant, evaluated at compile time so coverage never reaches this line
+
+// Target names one container in a running task.
+type Target struct {
+	ClusterName   string
+	TaskARN       arn.ARN
+	ContainerName string
 }
 
-// ShellSessionOptions contains the configuration options for executing a shell session.
-type ShellSessionOptions struct {
-	ClusterName        string
-	TaskARN            string
-	ContainerName      string
-	ContainerRuntimeID string
-	Command            string
+// ShellOptions configures a shell session.
+type ShellOptions struct {
+	Target  Target
+	Command []string
 }
 
-// Executor manages ECS task execution and session management.
+// PortForwardOptions configures a port forwarding session.
+type PortForwardOptions struct {
+	Target     Target
+	Host       string // empty forwards to the container itself
+	RemotePort int
+	LocalPort  int
+}
+
+// Executor connects to containers in ECS tasks.
 type Executor struct {
 	ecsClient *ecs.Client
 	kmsClient *kms.Client
@@ -63,40 +78,32 @@ type Executor struct {
 	logger    *slog.Logger
 }
 
-// NewExecutor creates a new Executor instance with the provided AWS clients and logger.
-func NewExecutor(ecsClient *ecs.Client, kmsClient *kms.Client, ssmClient *ssm.Client, logger *slog.Logger) *Executor {
+// New creates an Executor with clients built from cfg.
+func New(cfg aws.Config, logger *slog.Logger) *Executor {
+	ssmClient := ssm.NewFromConfig(cfg)
 	ssmOptions := ssmClient.Options()
 
 	return &Executor{
-		ecsClient: ecsClient,
-		kmsClient: kmsClient,
+		ecsClient: ecs.NewFromConfig(cfg),
+		kmsClient: kms.NewFromConfig(cfg),
 		ssmClient: ssmClient,
 		signer:    &communicator.Signer{Region: ssmOptions.Region, Credentials: ssmOptions.Credentials},
 		logger:    logger,
 	}
 }
 
-// NewFromConfig creates a new Executor instance using the provided AWS configuration and logger.
-func NewFromConfig(cfg aws.Config, logger *slog.Logger) *Executor {
-	ecsClient := ecs.NewFromConfig(cfg)
-	kmsClient := kms.NewFromConfig(cfg)
-	ssmClient := ssm.NewFromConfig(cfg)
-
-	return NewExecutor(ecsClient, kmsClient, ssmClient, logger)
-}
-
-// PortForwardSession starts a port forwarding session with the provided options.
+// PortForward forwards a local port to a port in the target container, or to a host reachable from it.
 //
 //nomutant:all wiring only; the document choice is in portForwardDocument.
-func (e *Executor) PortForwardSession(ctx context.Context, options *PortForwardSessionOptions) error {
-	targetID, err := buildTargetID(options.ClusterName, options.TaskARN, options.ContainerRuntimeID)
+func (e *Executor) PortForward(ctx context.Context, options *PortForwardOptions) error {
+	targetID, err := e.targetID(ctx, options.Target)
 	if err != nil {
 		return err
 	}
 
 	documentName, params := portForwardDocument(options)
 
-	e.logger.Debug("Starting port forwarding session", "taskARN", options.TaskARN, "containerRuntimeID", options.ContainerRuntimeID, "documentName", documentName, "port", options.PortNumber, "localPort", options.LocalPortNumber, "host", options.Host)
+	e.logger.Debug("Starting port forwarding session", "taskARN", options.Target.TaskARN.String(), "documentName", documentName, "port", options.RemotePort, "localPort", options.LocalPort, "host", options.Host)
 
 	ss, err := e.ssmClient.StartSession(ctx, &ssm.StartSessionInput{
 		Target:       aws.String(targetID),
@@ -114,29 +121,27 @@ func (e *Executor) PortForwardSession(ctx context.Context, options *PortForwardS
 		return err
 	}
 
-	if err := e.initSession(ctx, sess); err != nil {
-		return err
-	}
-
-	return nil
+	return e.initSession(ctx, sess)
 }
 
-// ShellSession starts a shell session with the provided options.
+// Shell runs a command in the target container in an interactive shell session.
 //
-//nomutant:all wiring only; the target ID is built in buildTargetID and every branch returns a call's error.
-func (e *Executor) ShellSession(ctx context.Context, options *ShellSessionOptions) error {
-	targetID, err := buildTargetID(options.ClusterName, options.TaskARN, options.ContainerRuntimeID)
+//nomutant:all wiring only; the target ID is built in buildTargetID and the command in shellCommand.
+func (e *Executor) Shell(ctx context.Context, options *ShellOptions) error {
+	targetID, err := e.targetID(ctx, options.Target)
 	if err != nil {
 		return err
 	}
 
-	e.logger.Debug("Executing ECS command", "taskARN", options.TaskARN, "containerName", options.ContainerName, "command", options.Command)
+	command := shellCommand(options.Command)
+
+	e.logger.Debug("Executing ECS command", "taskARN", options.Target.TaskARN.String(), "containerName", options.Target.ContainerName, "command", command)
 
 	ex, err := e.ecsClient.ExecuteCommand(ctx, &ecs.ExecuteCommandInput{
-		Cluster:     aws.String(options.ClusterName),
-		Task:        aws.String(options.TaskARN),
-		Container:   aws.String(options.ContainerName),
-		Command:     aws.String(options.Command),
+		Cluster:     aws.String(options.Target.ClusterName),
+		Task:        aws.String(options.Target.TaskARN.String()),
+		Container:   aws.String(options.Target.ContainerName),
+		Command:     aws.String(command),
 		Interactive: true,
 	}, func(o *ecs.Options) {
 		o.RetryMaxAttempts = 10
@@ -154,11 +159,63 @@ func (e *Executor) ShellSession(ctx context.Context, options *ShellSessionOption
 		return err
 	}
 
-	if err := e.initSession(ctx, sess); err != nil {
-		return err
+	return e.initSession(ctx, sess)
+}
+
+// WaitForAgent polls the target task until the Execute Command agent in the target container is RUNNING.
+// The agent starts after the task reaches RUNNING, so a new task needs this before Shell or PortForward.
+//
+//nomutant:all poll loop and AWS call only; agentReady holds the logic.
+func (e *Executor) WaitForAgent(ctx context.Context, target Target) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(agentPollInterval):
+		}
+
+		tasks, err := e.describeTask(ctx, target)
+		if err != nil {
+			return err
+		}
+
+		ready, err := agentReady(tasks, target.ContainerName)
+		if err != nil || ready {
+			return err
+		}
+	}
+}
+
+// targetID resolves the SSM target ID of the target container.
+//
+//nomutant:all wiring only; the ID is built in containerRuntimeID and buildTargetID.
+func (e *Executor) targetID(ctx context.Context, target Target) (string, error) {
+	tasks, err := e.describeTask(ctx, target)
+	if err != nil {
+		return "", err
 	}
 
-	return nil
+	runtimeID, err := containerRuntimeID(tasks, target.ContainerName)
+	if err != nil {
+		return "", err
+	}
+
+	return buildTargetID(target.ClusterName, target.TaskARN, runtimeID)
+}
+
+//nomutant:all wiring only; the one branch returns the ECS call's error.
+func (e *Executor) describeTask(ctx context.Context, target Target) ([]ecstypes.Task, error) {
+	e.logger.Debug("Describing task", "taskARN", target.TaskARN.String())
+
+	describe, err := e.ecsClient.DescribeTasks(ctx, &ecs.DescribeTasksInput{
+		Cluster: aws.String(target.ClusterName),
+		Tasks:   []string{target.TaskARN.String()},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("describing tasks: %w", err)
+	}
+
+	return describe.Tasks, nil
 }
 
 // newSession builds a session from the fields AWS returned. A missing token is sent as an empty one.
@@ -261,10 +318,10 @@ func handlersError(err error) error {
 }
 
 // portForwardDocument returns the SSM document and its parameters for a port forwarding session.
-func portForwardDocument(options *PortForwardSessionOptions) (string, map[string][]string) {
+func portForwardDocument(options *PortForwardOptions) (string, map[string][]string) {
 	params := map[string][]string{
-		"portNumber":      {strconv.Itoa(options.PortNumber)},
-		"localPortNumber": {strconv.Itoa(options.LocalPortNumber)},
+		"portNumber":      {strconv.Itoa(options.RemotePort)},
+		"localPortNumber": {strconv.Itoa(options.LocalPort)},
 	}
 
 	if options.Host == "" {
@@ -276,19 +333,80 @@ func portForwardDocument(options *PortForwardSessionOptions) (string, map[string
 	return "AWS-StartPortForwardingSessionToRemoteHost", params
 }
 
-func buildTargetID(clusterName, taskARN, containerRuntimeID string) (string, error) {
-	parsedARN, err := arn.Parse(taskARN)
-	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrInvalidARN, err)
-	}
-
+func buildTargetID(clusterName string, taskARN arn.ARN, containerRuntimeID string) (string, error) {
 	// if we could guarantee the task ARN was in the newer long format we could extract the cluster name from there
-	taskResourceParts := strings.Split(parsedARN.Resource, "/")
+	taskResourceParts := strings.Split(taskARN.Resource, "/")
 	if len(taskResourceParts) < 3 { //nolint:mnd
-		return "", fmt.Errorf("%w: invalid resource ID: %s", ErrInvalidARN, parsedARN.Resource)
+		return "", fmt.Errorf("%w: invalid resource ID: %s", ErrInvalidARN, taskARN.Resource)
 	}
 
 	taskID := taskResourceParts[2]
 
 	return fmt.Sprintf("ecs:%s_%s_%s", clusterName, taskID, containerRuntimeID), nil
+}
+
+// containerRuntimeID returns the runtime ID of the named container in the tasks.
+func containerRuntimeID(tasks []ecstypes.Task, containerName string) (string, error) {
+	if len(tasks) == 0 {
+		return "", ErrTaskNotFound
+	}
+
+	for _, t := range tasks {
+		for _, c := range t.Containers {
+			if c.Name == nil || c.RuntimeId == nil {
+				continue
+			}
+
+			if *c.Name == containerName {
+				return *c.RuntimeId, nil
+			}
+		}
+	}
+
+	return "", ErrContainerNotFound
+}
+
+// shellCommand joins command into one shell string, single-quoting every argument after the first.
+func shellCommand(command []string) string {
+	escapedCommandParts := make([]string, len(command))
+
+	for i, part := range command {
+		escapedPart := part
+		if i > 0 {
+			escapedPart = "'" + strings.ReplaceAll(part, "'", `'\''`) + "'"
+		}
+
+		escapedCommandParts[i] = escapedPart
+	}
+
+	return strings.Join(escapedCommandParts, " ")
+}
+
+// agentReady reports whether the Execute Command agent for containerName
+// is RUNNING in the first task, or ErrAgentTaskStopped if the task stopped.
+func agentReady(tasks []ecstypes.Task, containerName string) (bool, error) {
+	if len(tasks) == 0 {
+		return false, nil
+	}
+
+	task := tasks[0]
+
+	if aws.ToString(task.LastStatus) == "STOPPED" {
+		return false, ErrAgentTaskStopped
+	}
+
+	for _, container := range task.Containers {
+		if aws.ToString(container.Name) != containerName {
+			continue
+		}
+
+		for _, agent := range container.ManagedAgents {
+			if agent.Name == ecstypes.ManagedAgentNameExecuteCommandAgent &&
+				aws.ToString(agent.LastStatus) == "RUNNING" {
+				return true, nil
+			}
+		}
+	}
+
+	return false, nil
 }
