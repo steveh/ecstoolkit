@@ -553,6 +553,7 @@ func (c *Cluster) getCallerIdentity(ctx context.Context) error {
 	return nil
 }
 
+//nomutant:all wiring only; the container search is in containerRuntimeID.
 func (c *Cluster) getContainerRuntimeID(ctx context.Context, taskARN arn.ARN, containerName string) (string, error) {
 	c.logger.Debug("Describing task", "taskARN", taskARN.String())
 
@@ -564,11 +565,16 @@ func (c *Cluster) getContainerRuntimeID(ctx context.Context, taskARN arn.ARN, co
 		return "", fmt.Errorf("describing tasks: %w", err)
 	}
 
-	if len(describe.Tasks) == 0 {
+	return containerRuntimeID(describe.Tasks, containerName)
+}
+
+// containerRuntimeID returns the runtime ID of the named container in the tasks.
+func containerRuntimeID(tasks []ecstypes.Task, containerName string) (string, error) {
+	if len(tasks) == 0 {
 		return "", ErrTaskNotFound
 	}
 
-	for _, t := range describe.Tasks {
+	for _, t := range tasks {
 		for _, c := range t.Containers {
 			if c.Name == nil || c.RuntimeId == nil {
 				continue
