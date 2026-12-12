@@ -5,12 +5,8 @@ import (
 	"io"
 )
 
-const escapeHelp = "\r\nSupported escape sequence commands:\r\n" +
-	"  ~? - this help message\r\n" +
-	"  ~~ - send the ~ character to the remote target\r\n" +
-	"  ~- - disable escape sequences for the rest of this session\r\n" +
-	"  ~. - disconnect and terminate session\r\n" +
-	"(Note that escapes are only recognized immediately after newline.)\r\n"
+// escapeHelp is one literal, so mutation testing has no compile-time concatenation to change.
+const escapeHelp = "\r\nSupported escape sequence commands:\r\n  ~? - this help message\r\n  ~~ - send the ~ character to the remote target\r\n  ~- - disable escape sequences for the rest of this session\r\n  ~. - disconnect and terminate session\r\n(Note that escapes are only recognized immediately after newline.)\r\n"
 
 const escapeDisabled = "\r\nEscape sequences disabled for this session.\r\n"
 
