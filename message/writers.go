@@ -133,7 +133,8 @@ func PutUUID(byteArray []byte, offset int, input uuid.UUID) error {
 // PutLong puts a long integer value to a byte array starting from the specified offset.
 func PutLong(byteArray []byte, offset int, value int64) error {
 	byteArrayLength := len(byteArray)
-	if offset > byteArrayLength-1 || offset+longLength > byteArrayLength || offset < 0 {
+	// offset past the end is caught by offset+longLength > byteArrayLength.
+	if offset+longLength > byteArrayLength || offset < 0 {
 		return fmt.Errorf("%w: offset %d, longLength %d, byteArrayLength %d", ErrOffsetOutside, offset, longLength, byteArrayLength)
 	}
 
