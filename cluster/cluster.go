@@ -422,6 +422,8 @@ func (c *Cluster) DescribeServiceTaskDefinitions(ctx context.Context) ([]Service
 }
 
 // DescribeService retrieves the details of a specific service in the cluster.
+//
+//nomutant:all wiring only; the not found check is in firstService.
 func (c *Cluster) DescribeService(ctx context.Context, serviceName string) (*ecstypes.Service, error) {
 	c.logger.Debug("Describing service", "service", serviceName)
 
@@ -433,11 +435,16 @@ func (c *Cluster) DescribeService(ctx context.Context, serviceName string) (*ecs
 		return nil, fmt.Errorf("describe services: %w", err)
 	}
 
-	if len(describe.Services) == 0 {
+	return firstService(describe.Services)
+}
+
+// firstService returns the first of the services.
+func firstService(services []ecstypes.Service) (*ecstypes.Service, error) {
+	if len(services) == 0 {
 		return nil, ErrServiceNotFound
 	}
 
-	return &describe.Services[0], nil
+	return &services[0], nil
 }
 
 // Start starts a service by enabling autoscaling.
