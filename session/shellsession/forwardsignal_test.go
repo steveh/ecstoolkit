@@ -19,7 +19,8 @@ type sendRecorder struct {
 }
 
 func (r *sendRecorder) SendInputDataMessage(_ message.PayloadType, data []byte) error {
-	r.sent = append(r.sent, data)
+	// Copy, because callers reuse their buffer for the next read.
+	r.sent = append(r.sent, append([]byte(nil), data...))
 
 	return r.sendErr
 }
