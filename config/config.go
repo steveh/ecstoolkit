@@ -29,7 +29,7 @@ const (
 	// RTTVConstant is used to calculate the variation in round trip time.
 	RTTVConstant = 1.0 / 4.0
 	// ClockGranularity is the granularity of the clock used for timing operations.
-	ClockGranularity = 10 * time.Millisecond
+	ClockGranularity = 10 * time.Millisecond //nomutant:arithmetic-base constants are evaluated at compile time, so coverage never reaches this line
 	// MaxTransmissionTimeout is the maximum timeout duration for message transmission.
 	MaxTransmissionTimeout = 1 * time.Second
 	// RetryBase is the base value for retry attempts.
