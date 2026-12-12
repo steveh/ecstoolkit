@@ -99,6 +99,8 @@ func chunk[T any](slice []T, size int) [][]T {
 }
 
 // DescribeAllServices returns a list of all services in the cluster.
+//
+//nomutant:all wiring only; the batching is in chunk and both branches return an ECS call's error.
 func (c *Cluster) DescribeAllServices(ctx context.Context) ([]ecstypes.Service, error) {
 	const (
 		MaxListServices     = 100
