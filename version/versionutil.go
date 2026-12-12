@@ -29,10 +29,10 @@ func NewVersion(versionString string) (Number, error) {
 	}, nil
 }
 
-// compare returns 0 if thisVersion is equal to otherVersion, 1 if thisVersion is greater than otherVersion, -1 otherwise.
+// compare returns 0 if thisVersion is equal to otherVersion, 1 if thisVersion is greater than otherVersion, -1 otherwise, and 0 with an error.
 func (thisVersion Number) compare(otherVersion Number) (int, error) {
 	if len(thisVersion.version) != len(otherVersion.version) {
-		return -1, fmt.Errorf("%w: length mismatch for versions %v and %v", ErrLengthMismatch, thisVersion.version, otherVersion.version)
+		return 0, fmt.Errorf("%w: length mismatch for versions %v and %v", ErrLengthMismatch, thisVersion.version, otherVersion.version)
 	}
 
 	var (
@@ -43,11 +43,11 @@ func (thisVersion Number) compare(otherVersion Number) (int, error) {
 
 	for i := range thisVersion.version {
 		if thisVersionSlice, err = strconv.Atoi(thisVersion.version[i]); err != nil {
-			return -1, fmt.Errorf("converting version slice to integer: %w", err)
+			return 0, fmt.Errorf("converting version slice to integer: %w", err)
 		}
 
 		if otherVersionSlice, err = strconv.Atoi(otherVersion.version[i]); err != nil {
-			return -1, fmt.Errorf("converting other version slice to integer: %w", err)
+			return 0, fmt.Errorf("converting other version slice to integer: %w", err)
 		}
 
 		if thisVersionSlice > otherVersionSlice {
