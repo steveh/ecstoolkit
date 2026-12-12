@@ -42,6 +42,9 @@ type ShellSession struct {
 	shutdown      context.CancelFunc
 	logger        log.T
 	terminalSizer TerminalSizer
+	terminate     func(context.Context) error
+	escape        escapeFilter
+	out           io.Writer
 }
 
 var _ session.ISessionPlugin = (*ShellSession)(nil)
@@ -55,6 +58,8 @@ func NewShellSession(logger log.T, sess session.ISessionSupport) (*ShellSession,
 		session:       sess,
 		logger:        logger.With("subsystem", "ShellSession"),
 		terminalSizer: term.GetSize,
+		terminate:     sess.TerminateSession,
+		out:           os.Stdout,
 	}
 
 	logger.Debug("Using shell session")
@@ -299,7 +304,27 @@ func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 				return fmt.Errorf("reading from stdin: %w", err)
 			}
 
-			if err := s.session.SendInputDataMessage(message.Output, stdinBytes[:stdinBytesLen]); err != nil {
+			toSend, terminate, err := s.escape.filter(stdinBytes[:stdinBytesLen], s.out)
+			if err != nil {
+				return err
+			}
+
+			if terminate {
+				s.logger.Debug("Escape sequence ~. received, terminating session")
+
+				// Stop even when TerminateSession fails: ~. is the way out of an unresponsive session.
+				if err := errors.Join(s.terminate(ctx), s.Stop()); err != nil {
+					return fmt.Errorf("terminating session on escape sequence: %w", err)
+				}
+
+				return nil
+			}
+
+			if len(toSend) == 0 {
+				continue
+			}
+
+			if err := s.session.SendInputDataMessage(message.Output, toSend); err != nil {
 				return fmt.Errorf("sending input data: %w", err)
 			}
 
