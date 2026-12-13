@@ -4,21 +4,42 @@ linters:
   disable:
     - cyclop
     - depguard
-    - dupl
     - exhaustruct
     - exhaustruct_v5
     - funlen
-    - gocognit
-    - ireturn
+    - gomodguard
     - lll
     - noinlineerr
-    - paralleltest
     - revive
     - tagliatelle
     - testpackage
     - varnamelen
-    - wrapcheck
     - wsl
+  settings:
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - generic
+    wrapcheck:
+      ignore-package-globs:
+        - github.com/steveh/ecstoolkit/*
+      # wrapcheck's defaults, plus ctx.Err() and errgroup's Wait, which return
+      # a cancellation sentinel or an error the goroutine already wrapped.
+      ignore-sigs:
+        - .Errorf(
+        - errors.New(
+        - errors.Unwrap(
+        - errors.Join(
+        - .Wrap(
+        - .Wrapf(
+        - .WithMessage(
+        - .WithMessagef(
+        - .WithStack(
+        - (context.Context).Err()
+        - (*golang.org/x/sync/errgroup.Group).Wait()
   exclusions:
     generated: lax
     rules:

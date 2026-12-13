@@ -8,6 +8,9 @@ run = "go test -race ./... -timeout 30s"
 description = "Regenerate mocks"
 run = "go tool mockery --log-level=error"
 
+[tasks.mutation]
+run = "go tool gremlins unleash ./..."
+
 [tasks.check]
 description = "Lint, check mocks and test without modifying tracked files"
 run = '''
@@ -27,3 +30,7 @@ step mocks mocks
 step test go test -race ./... -timeout 30s
 exit $fail
 '''
+
+[tools]
+go = "1.27.5"
+golangci-lint = "2.16.0"
