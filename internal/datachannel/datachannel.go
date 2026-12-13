@@ -431,7 +431,7 @@ func (c *DataChannel) readLoop(ctx context.Context, reconnect func() error) erro
 		rawMessage, err := c.wsChannel.ReadMessage()
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				return err //nolint:wrapcheck
+				return err
 			}
 
 			c.logger.Warn("Trying to reconnect session", "sequenceNumber", c.streamDataSequenceNumber.Load(), "error", err)
@@ -1021,7 +1021,7 @@ func (c *DataChannel) decryptOutput(outputMessage message.ClientMessage) ([]byte
 		(outputMessage.PayloadType == uint32(message.Output) ||
 			outputMessage.PayloadType == uint32(message.StdErr) ||
 			outputMessage.PayloadType == uint32(message.ExitCode)) {
-		return c.encryption.Decrypt(outputMessage.Payload) //nolint:wrapcheck // callers wrap
+		return c.encryption.Decrypt(outputMessage.Payload)
 	}
 
 	return outputMessage.Payload, nil

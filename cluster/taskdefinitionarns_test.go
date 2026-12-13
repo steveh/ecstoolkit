@@ -47,7 +47,7 @@ func newTestECSCluster(t *testing.T, pages [][]string) (*Cluster, *atomic.Int32)
 			out["nextToken"] = "more"
 		}
 
-		_ = json.NewEncoder(w).Encode(out)
+		assert.NoError(t, json.NewEncoder(w).Encode(out))
 	}))
 	t.Cleanup(srv.Close)
 

@@ -39,6 +39,6 @@ func (r *ctxReader) Read(buf []byte) (int, error) {
 
 		return ret.n, ret.err
 	case <-r.ctx.Done():
-		return 0, r.ctx.Err() //nolint:wrapcheck
+		return 0, r.ctx.Err()
 	}
 }

@@ -128,7 +128,7 @@ func TestWriteStream(t *testing.T) {
 }
 
 // Test handleDataTransfer.
-func TestHandleDataTransferSrcToDst(t *testing.T) {
+func TestHandleDataTransfer(t *testing.T) {
 	t.Parallel()
 
 	outputMessage := getMockOutputMessage()
@@ -170,53 +170,6 @@ func TestHandleDataTransferSrcToDst(t *testing.T) {
 
 	err := handleDataTransfer(context.TODO(), in1, out)
 	require.NoError(t, err)
-	<-done // Wait for goroutine to finish writing to msg
-	assert.Equal(t, outputMessage.Payload, msg)
-}
-
-func TestHandleDataTransferDstToSrc(t *testing.T) {
-	t.Parallel()
-
-	outputMessage := getMockOutputMessage()
-
-	msg := make([]byte, 20)
-	out, in := net.Pipe()
-	out1, in1 := net.Pipe()
-	done := make(chan struct{})
-
-	defer func() {
-		if err := out.Close(); err != nil {
-			t.Errorf("Failed to close out: %v", err)
-		}
-	}()
-
-	go func() {
-		if _, err := in1.Write(outputMessage.Payload); err != nil {
-			t.Errorf("Failed to write to in1: %v", err)
-
-			return
-		}
-
-		if err := in1.Close(); err != nil {
-			t.Errorf("Failed to close in1: %v", err)
-		}
-	}()
-	go func() {
-		n, err := out.Read(msg)
-		if err != nil {
-			t.Errorf("Failed to read from out: %v", err)
-
-			return
-		}
-
-		msg = msg[:n]
-		// Signal done after writing to msg
-		done <- struct{}{}
-	}()
-
-	err := handleDataTransfer(context.TODO(), in, out1)
-	require.NoError(t, err)
-
 	<-done // Wait for goroutine to finish writing to msg
 	assert.Equal(t, outputMessage.Payload, msg)
 }

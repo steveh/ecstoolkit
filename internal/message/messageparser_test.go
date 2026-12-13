@@ -451,18 +451,7 @@ func TestPutLong(t *testing.T) {
 				tc.offsetStart,
 				int64(longInput))
 
-			switch tc.expectation {
-			case SUCCESS:
-				require.NoError(t, err, "%s:%s threw an error when no error was expected.", t.Name(), tc.name)
-				assert.Equal(t, tc.expected, tc.byteArray)
-			case ERROR:
-				require.Error(t, err, "%s:%s did not throw an error when an error was expected.", t.Name(), tc.name)
-				expectedErr, ok := tc.expected.(error)
-				assert.True(t, ok, "%s:%s expected value is not an error", t.Name(), tc.name)
-				require.ErrorIs(t, err, expectedErr, "%s:%s does not match the expected error", t.Name(), tc.name)
-			default:
-				t.Fatal("Test expectation was not correctly set.")
-			}
+			assertPutResult(t, tc, err)
 		})
 	}
 }
@@ -544,18 +533,7 @@ func TestPutInteger(t *testing.T) {
 				int32(intInput), //nolint:gosec
 			)
 
-			switch tc.expectation {
-			case SUCCESS:
-				require.NoError(t, err, "%s:%s threw an error when no error was expected.", t.Name(), tc.name)
-				assert.Equal(t, tc.expected, tc.byteArray)
-			case ERROR:
-				require.Error(t, err, "%s:%s did not throw an error when an error was expected.", t.Name(), tc.name)
-				expectedErr, ok := tc.expected.(error)
-				assert.True(t, ok, "%s:%s expected value is not an error", t.Name(), tc.name)
-				require.ErrorIs(t, err, expectedErr, "%s:%s does not match the expected error", t.Name(), tc.name)
-			default:
-				t.Fatal("Test expectation was not correctly set.")
-			}
+			assertPutResult(t, tc, err)
 		})
 	}
 }
@@ -1397,5 +1375,23 @@ func TestGetULongSign(t *testing.T) {
 			require.ErrorIs(t, err, tc.wantErr)
 			assert.Equal(t, tc.want, got)
 		})
+	}
+}
+
+// assertPutResult checks a Put call's error and, on success, the bytes it wrote.
+func assertPutResult(t *testing.T, tc TestParams, err error) {
+	t.Helper()
+
+	switch tc.expectation {
+	case SUCCESS:
+		require.NoError(t, err, "%s:%s threw an error when no error was expected.", t.Name(), tc.name)
+		assert.Equal(t, tc.expected, tc.byteArray)
+	case ERROR:
+		require.Error(t, err, "%s:%s did not throw an error when an error was expected.", t.Name(), tc.name)
+		expectedErr, ok := tc.expected.(error)
+		assert.True(t, ok, "%s:%s expected value is not an error", t.Name(), tc.name)
+		require.ErrorIs(t, err, expectedErr, "%s:%s does not match the expected error", t.Name(), tc.name)
+	default:
+		t.Fatal("Test expectation was not correctly set.")
 	}
 }

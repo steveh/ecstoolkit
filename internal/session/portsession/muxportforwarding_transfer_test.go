@@ -17,7 +17,9 @@ type bufferStream struct {
 	written bytes.Buffer
 }
 
-func (s *bufferStream) Write(p []byte) (int, error) { return s.written.Write(p) }
+func (s *bufferStream) Write(p []byte) (int, error) {
+	return s.written.Write(p) //nolint:wrapcheck // bytes.Buffer.Write never returns an error
+}
 
 func (s *bufferStream) Close() error { return nil }
 

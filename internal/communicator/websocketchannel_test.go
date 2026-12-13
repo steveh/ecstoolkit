@@ -146,88 +146,47 @@ func TestOpenCloseWebSocketChannel(t *testing.T) {
 	t.Log("Ending test: TestOpenCloseWebSocketChannel")
 }
 
-func TestReadWriteTextToWebSocketChannel(t *testing.T) {
+func TestReadWriteToWebSocketChannel(t *testing.T) {
 	t.Parallel()
 
-	t.Log("Starting test: TestReadWriteWebSocketChannel ")
+	for name, messageType := range map[string]int{"text": websocket.TextMessage, "binary": websocket.BinaryMessage} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	srv := httptest.NewServer(http.HandlerFunc(handlerToBeTested))
-	u, _ := url.Parse(srv.URL)
-	u.Scheme = "ws"
+			srv := httptest.NewServer(http.HandlerFunc(handlerToBeTested))
+			u, _ := url.Parse(srv.URL)
+			u.Scheme = "ws"
 
-	log := slog.New(slog.DiscardHandler)
+			log := slog.New(slog.DiscardHandler)
 
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
-	require.NoError(t, err)
+			websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
+			require.NoError(t, err)
 
-	// Open the websocket connection
-	err = websocketchannel.Open()
-	require.NoError(t, err, "Error opening the websocket connection.")
+			// Open the websocket connection
+			err = websocketchannel.Open()
+			require.NoError(t, err, "Error opening the websocket connection.")
 
-	var wg sync.WaitGroup
+			var wg sync.WaitGroup
 
-	wg.Go(func() {
-		rawMessage, err := websocketchannel.ReadMessage()
-		assert.NoError(t, err) //nolint:testifylint // runs in a goroutine, where require cannot call FailNow
+			wg.Go(func() {
+				rawMessage, err := websocketchannel.ReadMessage()
+				assert.NoError(t, err) //nolint:testifylint // runs in a goroutine, where require cannot call FailNow
 
-		t.Log(rawMessage)
+				assert.Equal(t, "echo channelreadwrite", string(rawMessage))
+			})
 
-		assert.Equal(t, "echo channelreadwrite", string(rawMessage))
-	})
+			if err := websocketchannel.SendMessage([]byte("channelreadwrite"), messageType); err != nil {
+				t.Errorf("Failed to send message: %v", err)
+			}
 
-	if err := websocketchannel.SendMessage([]byte("channelreadwrite"), websocket.TextMessage); err != nil {
-		t.Errorf("Failed to send message: %v", err)
+			// Wait for message to be received before closing the connection
+			wg.Wait()
+
+			err = websocketchannel.Close()
+			require.NoError(t, err, "Error closing the websocket connection.")
+			assert.False(t, websocketchannel.IsOpen(), "IsOpen is not set to false.")
+		})
 	}
-
-	// Wait for message to be received before closing the connection
-	wg.Wait()
-
-	err = websocketchannel.Close()
-	require.NoError(t, err, "Error closing the websocket connection.")
-	assert.False(t, websocketchannel.IsOpen(), "IsOpen is not set to false.")
-	t.Log("Ending test: TestReadWriteWebSocketChannel ")
-}
-
-func TestReadWriteBinaryToWebSocketChannel(t *testing.T) {
-	t.Parallel()
-
-	t.Log("Starting test: TestReadWriteBinaryWebSocketChannel ")
-
-	srv := httptest.NewServer(http.HandlerFunc(handlerToBeTested))
-	u, _ := url.Parse(srv.URL)
-	u.Scheme = "ws"
-
-	log := slog.New(slog.DiscardHandler)
-
-	websocketchannel, err := NewWebSocketChannel(u.String(), defaultChannelToken, nil, log)
-	require.NoError(t, err)
-
-	// Open the websocket connection
-	err = websocketchannel.Open()
-	require.NoError(t, err, "Error opening the websocket connection.")
-
-	var wg sync.WaitGroup
-
-	wg.Go(func() {
-		rawMessage, err := websocketchannel.ReadMessage()
-		assert.NoError(t, err) //nolint:testifylint // runs in a goroutine, where require cannot call FailNow
-
-		t.Log(rawMessage)
-
-		assert.Equal(t, "echo channelreadwrite", string(rawMessage))
-	})
-
-	if err := websocketchannel.SendMessage([]byte("channelreadwrite"), websocket.BinaryMessage); err != nil {
-		t.Errorf("Failed to send message: %v", err)
-	}
-
-	// Wait for message to be received before closing the connection
-	wg.Wait()
-
-	err = websocketchannel.Close()
-	require.NoError(t, err, "Error closing the websocket connection.")
-	assert.False(t, websocketchannel.IsOpen(), "IsOpen is not set to false.")
-	t.Log("Ending test: TestReadWriteBinaryWebSocketChannel ")
 }
 
 func TestMultipleReadWriteWebSocketChannel(t *testing.T) {
