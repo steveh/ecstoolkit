@@ -42,7 +42,7 @@ See [usage_test.go](usage_test.go) for examples.
 
 `mise run check` runs the linter, a mock freshness check and the tests with the race detector. Regenerate mocks with `mise run generate`. Name each test for the behaviour it checks, and prefer table-driven tests.
 
-Mutation testing: `make mutation` runs [gremlins](https://gremlins.dev). Mark an unkillable mutant with `//nomutant:<type> <reason>`. `/kill-mutants` adds tests one function at a time.
+Mutation testing: `mise run mutation` runs [gremlins](https://gremlins.dev). Mark an unkillable mutant with `//nomutant:<type> <reason>`. `/kill-mutants` adds tests one function at a time.
 
 ## Contributing
 
