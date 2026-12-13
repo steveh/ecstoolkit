@@ -126,6 +126,23 @@ func (c *Cluster) WaitTaskRunning(ctx context.Context, taskARN arn.ARN, timeout 
 	return nil
 }
 
+// StopTask stops a task, recording reason on it.
+//
+//nomutant:all wiring only: one AWS call and its error wrapping.
+func (c *Cluster) StopTask(ctx context.Context, taskARN arn.ARN, reason string) error {
+	c.logger.Debug("Stopping task", "task", taskARN.String())
+
+	if _, err := c.ecsClient.StopTask(ctx, &ecs.StopTaskInput{
+		Cluster: aws.String(c.clusterName),
+		Task:    aws.String(taskARN.String()),
+		Reason:  aws.String(reason),
+	}); err != nil {
+		return fmt.Errorf("stopping task: %w", err)
+	}
+
+	return nil
+}
+
 // WaitTaskStopped waits up to timeout for a task to reach STOPPED, and returns it.
 //
 //nomutant:all wiring only; the task choice is in firstTask.
