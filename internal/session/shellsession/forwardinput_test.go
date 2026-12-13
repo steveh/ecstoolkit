@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -15,17 +16,49 @@ import (
 func TestForwardInput(t *testing.T) {
 	t.Parallel()
 
-	t.Run("sends what it reads and reports the end of input", func(t *testing.T) {
+	t.Run("sends what it reads, then end of input, without an error", func(t *testing.T) {
 		t.Parallel()
 
 		rec := &sendRecorder{}
 		s := &ShellSession{session: rec, logger: slog.New(slog.DiscardHandler)}
 
-		err := s.forwardInput(t.Context(), strings.NewReader("ls\n"))
+		require.NoError(t, s.forwardInput(t.Context(), strings.NewReader("ls\n")))
+		assert.Equal(t, [][]byte{[]byte("ls\n"), []byte("\x04")}, rec.sent)
+	})
 
-		require.ErrorIs(t, err, io.EOF)
+	t.Run("sends end of input when there is no input", func(t *testing.T) {
+		t.Parallel()
+
+		rec := &sendRecorder{}
+		s := &ShellSession{session: rec, logger: slog.New(slog.DiscardHandler)}
+
+		require.NoError(t, s.forwardInput(t.Context(), strings.NewReader("")))
+		assert.Equal(t, [][]byte{[]byte("\x04")}, rec.sent)
+	})
+
+	t.Run("reports a failure to send end of input", func(t *testing.T) {
+		t.Parallel()
+
+		rec := &sendRecorder{sendErr: errMock}
+		s := &ShellSession{session: rec, logger: slog.New(slog.DiscardHandler)}
+
+		err := s.forwardInput(t.Context(), strings.NewReader(""))
+
+		require.ErrorIs(t, err, errMock)
+		require.ErrorContains(t, err, "sending end of input")
+	})
+
+	t.Run("reports a failure to read", func(t *testing.T) {
+		t.Parallel()
+
+		rec := &sendRecorder{}
+		s := &ShellSession{session: rec, logger: slog.New(slog.DiscardHandler)}
+
+		err := s.forwardInput(t.Context(), iotest.ErrReader(errMock))
+
+		require.ErrorIs(t, err, errMock)
 		require.ErrorContains(t, err, "reading from stdin")
-		assert.Equal(t, [][]byte{[]byte("ls\n")}, rec.sent)
+		assert.Empty(t, rec.sent)
 	})
 
 	t.Run("reports a failure to send", func(t *testing.T) {

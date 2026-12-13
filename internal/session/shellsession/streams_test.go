@@ -67,10 +67,8 @@ func TestShellSessionStreams(t *testing.T) {
 
 		s, sess := newStreamsShellSession(t, sessionutil.IO{Stdin: bytes.NewBufferString("ls\n~?"), Stdout: &out})
 
-		err := s.handleKeyboardInput(t.Context())
-
-		require.ErrorIs(t, err, io.EOF)
-		assert.Equal(t, [][]byte{[]byte("ls\n")}, sess.recorded())
+		require.NoError(t, s.handleKeyboardInput(t.Context()))
+		assert.Equal(t, [][]byte{[]byte("ls\n"), []byte("\x04")}, sess.recorded())
 		assert.Equal(t, escapeHelp, out.String())
 	})
 

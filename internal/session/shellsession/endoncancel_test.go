@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -99,6 +100,36 @@ func TestShellSessionEndsOnCancel(t *testing.T) {
 
 		terminated, closed := sess.ended()
 		assert.Equal(t, []error{nil}, terminated)
+		assert.Equal(t, 1, closed)
+	})
+
+	t.Run("stays open after stdin ends, until it is stopped", func(t *testing.T) {
+		t.Parallel()
+
+		sess := &endRecorder{streamsSession: &streamsSession{}}
+
+		s, err := NewShellSession(slog.New(slog.DiscardHandler), sess, sessionutil.IO{Stdin: strings.NewReader(""), Stdout: io.Discard})
+		require.NoError(t, err)
+
+		done := make(chan error, 1)
+
+		go func() { done <- s.SetSessionHandlers(t.Context()) }()
+
+		// The size and the end of input have both been sent, so stdin has ended.
+		require.Eventually(t, func() bool { return len(sess.recorded()) == 2 }, time.Second, time.Millisecond)
+
+		select {
+		case err := <-done:
+			require.Failf(t, "session ended when stdin ended", "returned %v", err)
+		case <-time.After(50 * time.Millisecond):
+		}
+
+		// The agent closing the channel calls Stop.
+		require.NoError(t, s.Stop())
+		require.NoError(t, <-done)
+
+		terminated, closed := sess.ended()
+		assert.Empty(t, terminated)
 		assert.Equal(t, 1, closed)
 	})
 

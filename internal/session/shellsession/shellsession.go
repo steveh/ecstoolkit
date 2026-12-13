@@ -26,6 +26,9 @@ const (
 
 	// StdinBufferLimit defines the maximum size of the standard input buffer.
 	StdinBufferLimit = 1024
+
+	// endOfTransmission is Ctrl-D, which a terminal reads as the end of input.
+	endOfTransmission = 0x04
 )
 
 // ErrZeroWidthOrHeight is returned when the terminal width or height is zero.
@@ -205,7 +208,8 @@ func (s *ShellSession) sendSizeIfChanged(ctx context.Context) error {
 	if s.terminal {
 		w, h, err := s.getTerminalSize()
 		if err != nil {
-			s.logger.Error("Error getting size of terminal", "error", err)
+			// Debug, because this repeats every ResizeSleepInterval while a pty reports no size.
+			s.logger.Debug("Error getting size of terminal", "error", err)
 		} else {
 			width, height = w, h
 		}
@@ -267,7 +271,8 @@ func (s *ShellSession) handleKeyboardInput(ctx context.Context) error {
 	return s.forwardInput(ctx, s.in)
 }
 
-// forwardInput sends what it reads from in to the agent until ctx is done or a read fails.
+// forwardInput sends what it reads from in to the agent until ctx is done, in ends or a read fails.
+// The end of in is not an error: the session carries on until the agent closes it.
 func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 	stdinBytes := make([]byte, StdinBufferLimit)
 	reader := newContextReader(ctx, bufio.NewReader(in))
@@ -281,6 +286,10 @@ func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 			if err != nil {
 				if errors.Is(err, context.Canceled) {
 					return nil
+				}
+
+				if errors.Is(err, io.EOF) {
+					return s.sendEndOfInput(ctx)
 				}
 
 				return fmt.Errorf("reading from stdin: %w", err)
@@ -313,6 +322,17 @@ func (s *ShellSession) forwardInput(ctx context.Context, in io.Reader) error {
 			time.Sleep(time.Millisecond)
 		}
 	}
+}
+
+// sendEndOfInput tells the remote terminal that local input has ended, so a remote program
+// reading its input stops. The session stays open until the agent closes it.
+func (s *ShellSession) sendEndOfInput(ctx context.Context) error {
+	// shortcut: one EOT ends input only at the start of a line on a remote terminal in canonical mode, send a newline first if input without a trailing newline must end the remote program.
+	if err := s.session.SendInputDataMessage(ctx, message.Output, []byte{endOfTransmission}); err != nil {
+		return fmt.Errorf("sending end of input: %w", err)
+	}
+
+	return nil
 }
 
 // terminalFD returns the file descriptor of in, and whether it is a terminal.
